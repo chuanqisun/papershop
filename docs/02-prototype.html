@@ -1,0 +1,1385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>STRATA // SCOPE — Eigen-Basis Prototype</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #050505;
+        color: #ffffff;
+        font-family: "SF Mono", "JetBrains Mono", "Fira Code", Consolas, monospace;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        cursor: none;
+      }
+
+      /* Minimalist Diegetic HUD Overlays */
+      .hud-top {
+        position: fixed;
+        top: 14px;
+        left: 18px;
+        right: 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        pointer-events: none;
+        z-index: 10;
+      }
+      .hud-block {
+        border-left: 1px solid #fff;
+        padding-left: 10px;
+        line-height: 1.55;
+        background: rgba(5, 5, 5, 0.65);
+      }
+      .hud-block.right {
+        border-left: none;
+        border-right: 1px solid #fff;
+        padding-left: 0;
+        padding-right: 10px;
+        text-align: right;
+      }
+      .dim {
+        color: #777;
+      }
+      .inv {
+        background: #fff;
+        color: #050505;
+        padding: 0 4px;
+        font-weight: 700;
+      }
+
+      /* Bottom Eigen-Basis Command Bar */
+      .hud-bottom {
+        position: fixed;
+        bottom: 14px;
+        left: 18px;
+        right: 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        pointer-events: none;
+        z-index: 10;
+      }
+      .eigen-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        pointer-events: auto;
+      }
+      .op-btn {
+        background: #050505;
+        color: #bbb;
+        border: 1px solid #444;
+        padding: 5px 8px;
+        font-family: inherit;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+        transition: none;
+      }
+      .op-btn:hover {
+        border-color: #fff;
+        color: #fff;
+      }
+      .op-btn.active {
+        background: #fff;
+        color: #050505;
+        border-color: #fff;
+        font-weight: 700;
+      }
+      .op-btn .k {
+        color: #fff;
+        font-weight: 700;
+        margin-right: 4px;
+      }
+      .op-btn.active .k {
+        color: #050505;
+      }
+
+      .log-feed {
+        text-align: right;
+        color: #777;
+        font-size: 10px;
+        line-height: 1.45;
+        max-width: 340px;
+        pointer-events: none;
+      }
+      .log-feed .latest {
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+
+    <!-- TOP TELEMETRY -->
+    <div class="hud-top">
+      <div class="hud-block">
+        <div><span class="inv">STRATA // SCOPE</span> <span class="dim">EIGEN-UX v0.1</span></div>
+        <div id="readout-scope">OPTICS: SEMANTIC &nbsp;|&nbsp; APERTURE: LAYER T_0</div>
+        <div id="readout-target" class="dim">LOCK: NONE</div>
+      </div>
+      <div class="hud-block right">
+        <div id="readout-clock">CLOCK: HALTED &nbsp;[SPACE]</div>
+        <div id="readout-mode">MODE: TARGETING &nbsp;|&nbsp; BORE-SIGHT: OFF [B]</div>
+        <div class="dim">SCROLL / W,S: Z-DEPTH &nbsp;|&nbsp; HOLD D+DRAG: SKETCH</div>
+      </div>
+    </div>
+
+    <!-- BOTTOM ORTHOGONAL EIGEN-OPERATOR BAR -->
+    <div class="hud-bottom">
+      <div class="eigen-bar" id="eigen-bar">
+        <button class="op-btn" data-act="scope"><span class="k">[TAB]</span>SCOPE: X-RAY</button>
+        <button class="op-btn" data-act="shatter"><span class="k">[X]</span>SHATTER</button>
+        <button class="op-btn" data-act="fuse"><span class="k">[F]</span>FUSE (CORE)</button>
+        <button class="op-btn" data-act="transduce"><span class="k">[T]</span>TRANSDUCE</button>
+        <button class="op-btn" data-act="tether"><span class="k">[L]</span>TETHER</button>
+        <button class="op-btn" data-act="polarity"><span class="k">[P]</span>POLARITY +/-</button>
+        <button class="op-btn" data-act="push"><span class="k">[Q]</span>PUSH Z-</button>
+        <button class="op-btn" data-act="pull"><span class="k">[E]</span>PULL Z+</button>
+        <button class="op-btn" data-act="bore"><span class="k">[B]</span>BORE-SIGHT</button>
+        <button class="op-btn" data-act="draw"><span class="k">[D]</span>SKETCH</button>
+        <button class="op-btn" data-act="clock"><span class="k">[SPC]</span>ACTUATE</button>
+      </div>
+      <div class="log-feed" id="log-feed">
+        <div class="dim">SYS.READY // 6 EIGEN-OPERATORS LOADED</div>
+        <div class="latest">CLICK TARGET TO ADDRESS — SPACE TO ACTUATE</div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        // =========================================================================
+        // 1. CANVAS & VIEWPORT SETUP
+        // =========================================================================
+        const canvas = document.getElementById("stage");
+        const ctx = canvas.getContext("2d");
+        let W = 0,
+          H = 0,
+          DPR = 1;
+
+        function resize() {
+          DPR = Math.min(window.devicePixelRatio || 1, 2);
+          W = window.innerWidth;
+          H = window.innerHeight;
+          canvas.width = Math.floor(W * DPR);
+          canvas.height = Math.floor(H * DPR);
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        }
+        window.addEventListener("resize", resize);
+        resize();
+
+        // =========================================================================
+        // 2. AUDIO ENGINE (Minimalist Web Audio Synthesis + Z-Depth LPF)
+        // =========================================================================
+        let audioCtx = null;
+        function ensureAudio() {
+          if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          if (audioCtx.state === "suspended") audioCtx.resume();
+        }
+
+        function playClick(freq = 1200, dur = 0.018, gainVal = 0.05) {
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(freq, now);
+          g.gain.setValueAtTime(gainVal, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        }
+
+        function playHandleTone(handle, zDist, polarityMod = 1) {
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          const gain = audioCtx.createGain();
+
+          // Z-depth controls low-pass filter cutoff (past = submerged, focal = crisp)
+          const absZ = Math.abs(zDist);
+          const cutoff = Math.max(140, 4200 * Math.exp(-absZ * 1.15));
+          const vol = Math.max(0.015, 0.11 * Math.exp(-absZ * 0.65));
+
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(cutoff, now);
+          filter.Q.setValueAtTime(handle.rep === "SYMBOLIC" ? 5 : 1.2, now);
+
+          // Modality + Representation shape timbre
+          if (handle.modality === "SONIC" && handle.rep === "SYMBOLIC") osc.type = "square";
+          else if (handle.modality === "SONIC") osc.type = "sine";
+          else if (handle.rep === "SYMBOLIC") osc.type = "triangle";
+          else osc.type = "sawtooth";
+
+          const baseFreq = handle.freq * (polarityMod < 0 ? 1.414 : 1.0); // tritone tension on negative tether
+          osc.frequency.setValueAtTime(baseFreq, now);
+          if (handle.shape === "STROKE") {
+            osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.65, now + 0.18);
+          }
+
+          const dur = handle.modality === "SONIC" ? 0.28 : 0.13;
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(vol, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        }
+
+        // =========================================================================
+        // 3. CORE DATA MODEL (UNIVERSAL HANDLE + TEMPORAL STRATA)
+        // =========================================================================
+        const FRAME_W = 680;
+        const FRAME_H = 420;
+        let nextHandleNum = 1;
+
+        const state = {
+          zFocus: 0, // Current interpolated Z-focus
+          zTarget: 0, // Target integer layer (0 = surface, -1, -2... = past)
+          minLayer: -3,
+          spectrum: "SEMANTIC", // 'SEMANTIC' | 'SYMBOLIC' (X-RAY)
+          boreSight: false, // Wide Z-aperture column targeting
+          clockRunning: false,
+          clockStep: 0,
+          lastStepTime: 0,
+          stepMs: 240,
+
+          // Interaction state
+          mouseX: W / 2,
+          mouseY: H / 2,
+          hoveredId: null,
+          lockedIds: new Set(),
+          tetherMode: false,
+          tetherFromId: null,
+          drawMode: false,
+          isDrawing: false,
+          drawPoints: [],
+          isDragging: false,
+          dragOffset: { x: 0, y: 0 },
+
+          // Visual FX
+          pulses: [], // Travelling tether packets
+          beams: [], // Bore-sight fuse flashes
+          logs: ["SYS.READY // 6 EIGEN-OPERATORS LOADED", "CLICK TARGET TO ADDRESS — SPACE TO ACTUATE"],
+
+          handles: [],
+          tethers: [],
+        };
+
+        function log(msg) {
+          state.logs.push(msg);
+          if (state.logs.length > 3) state.logs.shift();
+          const el = document.getElementById("log-feed");
+          el.innerHTML = state.logs.map((l, i) => `<div class="${i === state.logs.length - 1 ? "latest" : "dim"}">${l}</div>`).join("");
+        }
+
+        function makeHandle(opts) {
+          const id = "H-" + String(nextHandleNum++).padStart(2, "0");
+          return {
+            id,
+            layer: opts.layer ?? 0,
+            zAnim: opts.layer ?? 0,
+            x: opts.x ?? 0, // relative to frame center (-FRAME_W/2 .. +FRAME_W/2)
+            y: opts.y ?? 0,
+            w: opts.w ?? 140,
+            h: opts.h ?? 90,
+            label: opts.label ?? "FRAGMENT",
+            modality: opts.modality ?? "VISUAL", // 'VISUAL' | 'SONIC'
+            rep: opts.rep ?? "SEMANTIC", // 'SEMANTIC' | 'SYMBOLIC'
+            shape: opts.shape ?? "GRID", // 'GRID' | 'WAVE' | 'STROKE' | 'SHARD' | 'CORE' | 'FIELD'
+            code: opts.code ?? 's("bd ~ sd ~").lpf(800)',
+            freq: opts.freq ?? 220,
+            steps: opts.steps ?? [1, 0, 0, 0, 1, 0, 0, 0],
+            points: opts.points ?? null, // normalized local points for freehand stroke
+            energy: 0,
+          };
+        }
+
+        // Seed initial temporal archaeology (T_0 down to T_-3)
+        function initWorld() {
+          const h1 = makeHandle({
+            layer: 0,
+            x: -135,
+            y: -45,
+            w: 170,
+            h: 120,
+            label: "BRUTALIST_STAIRS",
+            modality: "VISUAL",
+            rep: "SEMANTIC",
+            shape: "GRID",
+            code: "repeat(6, rect(x, y*0.8))",
+            freq: 330,
+            steps: [1, 0, 1, 0, 0, 0, 1, 0],
+          });
+          const h2 = makeHandle({
+            layer: 0,
+            x: 140,
+            y: 50,
+            w: 150,
+            h: 100,
+            label: "CHARCOAL_SLASH",
+            modality: "VISUAL",
+            rep: "SEMANTIC",
+            shape: "STROKE",
+            code: "vel(dx,dy) -> jitter(0.4)",
+            freq: 440,
+            steps: [0, 0, 0, 1, 0, 1, 0, 0],
+            points: [
+              [-0.45, 0.35],
+              [-0.25, -0.3],
+              [-0.05, 0.15],
+              [0.15, -0.4],
+              [0.42, 0.28],
+            ],
+          });
+          const h3 = makeHandle({
+            layer: -1,
+            x: 120,
+            y: -55,
+            w: 190,
+            h: 85,
+            label: "CELLO_DRONE_04",
+            modality: "SONIC",
+            rep: "SEMANTIC",
+            shape: "WAVE",
+            code: "osc(110).lpf(420).slow(2)",
+            freq: 110,
+            steps: [1, 0, 0, 0, 0, 0, 0, 0],
+          });
+          const h4 = makeHandle({
+            layer: -2,
+            x: -125,
+            y: 55,
+            w: 185,
+            h: 85,
+            label: "STRUDEL_PULSE",
+            modality: "SONIC",
+            rep: "SYMBOLIC",
+            shape: "WAVE",
+            code: 's("bd*2 ~ [cp bd] ~")',
+            freq: 165,
+            steps: [1, 1, 0, 0, 1, 0, 1, 0],
+          });
+          const h5 = makeHandle({
+            layer: -3,
+            x: 0,
+            y: 0,
+            w: 260,
+            h: 140,
+            label: "HORIZON_SEDIMENT",
+            modality: "VISUAL",
+            rep: "SYMBOLIC",
+            shape: "FIELD",
+            code: "field(z=-3).attenuate(0.4)",
+            freq: 82.4,
+            steps: [1, 0, 0, 0, 1, 0, 0, 0],
+          });
+
+          state.handles.push(h1, h2, h3, h4, h5);
+          state.tethers.push(
+            { from: h4.id, to: h1.id, polarity: 1 }, // Past rhythm drives surface visual
+            { from: h3.id, to: h2.id, polarity: -1 }, // Past drone creates tension with sketch
+          );
+        }
+        initWorld();
+
+        // =========================================================================
+        // 4. 2.5D PERSPECTIVE PROJECTION (TEMPORAL STRATA + COCKPIT PARALLAX)
+        // =========================================================================
+        const FOCAL_DIST = 2.6;
+        const Z_SPACING = 1.15;
+
+        function project(x, y, zLayer) {
+          // Parallax shift based on cursor position relative to center
+          const camX = (state.mouseX - W / 2) * 0.14;
+          const camY = (state.mouseY - H / 2) * 0.14;
+
+          const dz = (state.zFocus - zLayer) * Z_SPACING;
+          const dist = FOCAL_DIST + dz;
+          if (dist <= 0.18) return { sx: W / 2, sy: H / 2, scale: 0, visible: false, dist };
+
+          const scale = FOCAL_DIST / dist;
+          const sx = W / 2 + (x - camX) * scale;
+          const sy = H / 2 + (y - camY) * scale;
+          return { sx, sy, scale, visible: true, dist };
+        }
+
+        function unprojectToLayer(sx, sy, zLayer) {
+          const camX = (state.mouseX - W / 2) * 0.14;
+          const camY = (state.mouseY - H / 2) * 0.14;
+          const dz = (state.zFocus - zLayer) * Z_SPACING;
+          const dist = FOCAL_DIST + dz;
+          const scale = FOCAL_DIST / Math.max(0.2, dist);
+          return {
+            x: (sx - W / 2) / scale + camX,
+            y: (sy - H / 2) / scale + camY,
+          };
+        }
+
+        // =========================================================================
+        // 5. THE 6 EIGEN-OPERATIONS
+        // =========================================================================
+        function getPrimaryLocked() {
+          if (state.lockedIds.size === 0) return null;
+          const id = Array.from(state.lockedIds)[state.lockedIds.size - 1];
+          return state.handles.find((h) => h.id === id) || null;
+        }
+
+        // EIGEN 2A: SHATTER (Decompose 1 Handle -> 3 Orthogonal Sub-Handles)
+        function opShatter() {
+          const target = getPrimaryLocked();
+          if (!target) {
+            log("SHATTER REQUIRES LOCKED HANDLE");
+            return;
+          }
+          ensureAudio();
+          playClick(880, 0.04, 0.08);
+
+          const parts = [
+            { suffix: "FORM", dx: -70, dy: -45, modality: "VISUAL", rep: "SYMBOLIC", shape: "SHARD", freq: target.freq * 1.25, code: "outline(SAM_MASK)" },
+            { suffix: "PULSE", dx: 75, dy: -20, modality: "SONIC", rep: "SYMBOLIC", shape: "WAVE", freq: target.freq * 0.75, code: 's("hh*3 ~ bd")' },
+            { suffix: "GRAIN", dx: 0, dy: 65, modality: "VISUAL", rep: "SEMANTIC", shape: "FIELD", freq: target.freq * 1.5, code: "noise(texture, 0.6)" },
+          ];
+
+          state.lockedIds.clear();
+          parts.forEach((p, idx) => {
+            const sub = makeHandle({
+              layer: target.layer,
+              x: Math.max(-FRAME_W / 2 + 60, Math.min(FRAME_W / 2 - 60, target.x + p.dx)),
+              y: Math.max(-FRAME_H / 2 + 45, Math.min(FRAME_H / 2 - 45, target.y + p.dy)),
+              w: 112,
+              h: 66,
+              label: `${target.label.slice(0, 8)}.${p.suffix}`,
+              modality: p.modality,
+              rep: p.rep,
+              shape: p.shape,
+              code: p.code,
+              freq: p.freq,
+              steps: target.steps.map((s, i) => (i % 3 === idx ? 1 : 0)),
+            });
+            sub.energy = 1;
+            state.handles.push(sub);
+            state.lockedIds.add(sub.id);
+          });
+
+          // Remove parent and rewire tethers cleanly
+          state.handles = state.handles.filter((h) => h.id !== target.id);
+          state.tethers = state.tethers.filter((t) => t.from !== target.id && t.to !== target.id);
+          log(`SHATTERED ${target.id} -> 3 ORTHOGONAL HANDLES (FORM / PULSE / GRAIN)`);
+        }
+
+        // EIGEN 2B: FUSE (Core-Sample across Z-Axis or multi-lock -> Spawns new T_0 Surface)
+        function opFuse() {
+          ensureAudio();
+          playClick(220, 0.09, 0.12);
+          const localPt = unprojectToLayer(state.mouseX, state.mouseY, state.zTarget);
+
+          let sources = [];
+          if (state.lockedIds.size >= 2) {
+            sources = state.handles.filter((h) => state.lockedIds.has(h.id));
+          } else {
+            // Bore-Sight vertical core sample through all layers at reticle X,Y
+            sources = state.handles.filter((h) => Math.hypot(h.x - localPt.x, h.y - localPt.y) < 155);
+          }
+
+          if (sources.length === 0) {
+            log("FUSE CORE-SAMPLE EMPTY — AIM OVER TARGETS OR MULTI-LOCK");
+            return;
+          }
+
+          // Visual bore-sight laser flash
+          state.beams.push({ x: localPt.x, y: localPt.y, alpha: 1.0 });
+
+          // Push entire temporal stack down by 1 notch (New Surface T_0 emerges!)
+          state.handles.forEach((h) => {
+            h.layer -= 1;
+          });
+          state.minLayer -= 1;
+
+          const avgFreq = sources.reduce((a, b) => a + b.freq, 0) / sources.length;
+          const combinedSteps = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (sources.some((s) => s.steps[i]) ? 1 : 0));
+          const fused = makeHandle({
+            layer: 0,
+            x: Math.max(-FRAME_W / 2 + 80, Math.min(FRAME_W / 2 - 80, localPt.x)),
+            y: Math.max(-FRAME_H / 2 + 55, Math.min(FRAME_H / 2 - 55, localPt.y)),
+            w: 165,
+            h: 105,
+            label: `CORE_${sources.map((s) => s.id.slice(2)).join("+")}`,
+            modality: "VISUAL",
+            rep: "SEMANTIC",
+            shape: "CORE",
+            code: `fuse([${sources.map((s) => s.id).join(",")}])`,
+            freq: Math.round(avgFreq * 1.12),
+            steps: combinedSteps,
+          });
+          fused.energy = 1.0;
+          state.handles.push(fused);
+
+          // Tether provenance back to deeper source layers
+          sources.slice(0, 3).forEach((src) => {
+            state.tethers.push({ from: src.id, to: fused.id, polarity: 1 });
+          });
+
+          state.lockedIds.clear();
+          state.lockedIds.add(fused.id);
+          state.zTarget = 0; // Snap scope to new Surface T_0
+          playHandleTone(fused, 0, 1);
+          log(`FUSED ${sources.length} STRATA TARGETS -> NEW SURFACE T_0 [${fused.id}]`);
+        }
+
+        // EIGEN 3: TRANSDUCE (Change of Basis: Modality x Representation)
+        function opTransduce() {
+          const target = getPrimaryLocked();
+          if (!target) {
+            log("TRANSDUCE REQUIRES LOCKED HANDLE");
+            return;
+          }
+          ensureAudio();
+          playClick(1500, 0.03, 0.07);
+
+          const cycle = [
+            { modality: "VISUAL", rep: "SEMANTIC", shape: target.points ? "STROKE" : "GRID", code: "img2img(essence, 0.7)" },
+            { modality: "VISUAL", rep: "SYMBOLIC", shape: "SHARD", code: "svg.vectors(edges=12)" },
+            { modality: "SONIC", rep: "SYMBOLIC", shape: "WAVE", code: `s("bd ~ hh*2").note(${Math.round(target.freq)})` },
+            { modality: "SONIC", rep: "SEMANTIC", shape: "WAVE", code: 'audio.gen("textured_grain")' },
+          ];
+          const idx = cycle.findIndex((c) => c.modality === target.modality && c.rep === target.rep);
+          const next = cycle[(idx + 1) % cycle.length];
+
+          target.modality = next.modality;
+          target.rep = next.rep;
+          if (!target.points || next.modality === "SONIC") target.shape = next.shape;
+          target.code = next.code;
+          target.energy = 1.0;
+          playHandleTone(target, target.layer - state.zTarget, 1);
+          log(`TRANSDUCED ${target.id} -> ${target.modality} // ${target.rep}`);
+        }
+
+        // EIGEN 4: TETHER (Directed Cross-Temporal / Cross-Modal Coupling)
+        function opStartTether() {
+          const target = getPrimaryLocked();
+          if (!target) {
+            log("TETHER: LOCK SOURCE HANDLE FIRST");
+            return;
+          }
+          state.tetherMode = !state.tetherMode;
+          state.tetherFromId = state.tetherMode ? target.id : null;
+          playClick(980, 0.025, 0.06);
+          log(state.tetherMode ? `TETHER ARMED FROM ${target.id} — DIVE & CLICK DESTINATION` : "TETHER DISARMED");
+        }
+
+        function opFlipPolarity() {
+          const target = getPrimaryLocked();
+          if (!target) {
+            log("POLARITY: LOCK A TETHERED HANDLE");
+            return;
+          }
+          let count = 0;
+          state.tethers.forEach((t) => {
+            if (t.from === target.id || t.to === target.id) {
+              t.polarity *= -1;
+              count++;
+            }
+          });
+          playClick(620, 0.03, 0.07);
+          log(count ? `INVERTED ${count} TETHER POLARITY ON ${target.id}` : `NO TETHERS ON ${target.id}`);
+        }
+
+        // EIGEN 5: SCOPE (Optical Spectrum & Z-Aperture)
+        function opToggleScope() {
+          state.spectrum = state.spectrum === "SEMANTIC" ? "SYMBOLIC" : "SEMANTIC";
+          ensureAudio();
+          playClick(state.spectrum === "SYMBOLIC" ? 1800 : 700, 0.025, 0.06);
+          log(`OPTICS SWITCHED -> ${state.spectrum === "SYMBOLIC" ? "X-RAY SYMBOLIC" : "SURFACE SEMANTIC"}`);
+        }
+
+        function opToggleBore() {
+          state.boreSight = !state.boreSight;
+          ensureAudio();
+          playClick(1100, 0.02, 0.05);
+          log(`BORE-SIGHT Z-APERTURE: ${state.boreSight ? "WIDE (ALL LAYERS)" : "FOCUSED (SINGLE LAYER)"}`);
+        }
+
+        // EIGEN 6: ACTUATE (Temporal Z-Displacement & Rhythmic Excitation)
+        function opShiftZ(delta) {
+          const target = getPrimaryLocked();
+          if (!target) {
+            log("Z-DISPLACE REQUIRES LOCKED HANDLE");
+            return;
+          }
+          const nextL = Math.min(0, Math.max(state.minLayer - 1, target.layer + delta));
+          if (nextL < state.minLayer) state.minLayer = nextL;
+          target.layer = nextL;
+          state.zTarget = nextL;
+          target.energy = 0.8;
+          ensureAudio();
+          playClick(delta > 0 ? 1300 : 420, 0.03, 0.07);
+          log(`DISPLACED ${target.id} -> LAYER T_${target.layer}`);
+        }
+
+        function opToggleClock() {
+          ensureAudio();
+          state.clockRunning = !state.clockRunning;
+          state.lastStepTime = performance.now();
+          playClick(state.clockRunning ? 1400 : 350, 0.03, 0.07);
+          log(state.clockRunning ? "CLOCK ACTUATED // LIVE SIGNAL PROPAGATION" : "CLOCK HALTED");
+        }
+
+        // =========================================================================
+        // 6. INPUT HANDLING (VIM-LIKE KEYBINDINGS + DIRECT MANIPULATION)
+        // =========================================================================
+        function hitTest(mx, my) {
+          // Check handles on focal layer first; if boreSight is active, check all layers front-to-back
+          const candidates = state.handles.filter((h) => (state.boreSight ? true : Math.round(h.layer) === state.zTarget)).sort((a, b) => b.layer - a.layer);
+
+          for (const h of candidates) {
+            const p = project(h.x, h.y, h.zAnim);
+            if (!p.visible) continue;
+            const hw = (h.w * p.scale) / 2;
+            const hh = (h.h * p.scale) / 2;
+            if (Math.abs(mx - p.sx) <= hw && Math.abs(my - p.sy) <= hh) {
+              return h;
+            }
+          }
+          return null;
+        }
+
+        canvas.addEventListener("mousemove", (e) => {
+          state.mouseX = e.clientX;
+          state.mouseY = e.clientY;
+
+          if (state.isDrawing) {
+            const pt = unprojectToLayer(state.mouseX, state.mouseY, state.zTarget);
+            const last = state.drawPoints[state.drawPoints.length - 1];
+            if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 6) {
+              state.drawPoints.push(pt);
+            }
+            return;
+          }
+
+          if (state.isDragging) {
+            const target = getPrimaryLocked();
+            if (target) {
+              const pt = unprojectToLayer(state.mouseX, state.mouseY, target.layer);
+              target.x = Math.max(-FRAME_W / 2 + 40, Math.min(FRAME_W / 2 - 40, pt.x - state.dragOffset.x));
+              target.y = Math.max(-FRAME_H / 2 + 30, Math.min(FRAME_H / 2 - 30, pt.y - state.dragOffset.y));
+            }
+            return;
+          }
+
+          const hit = hitTest(state.mouseX, state.mouseY);
+          if (hit && hit.id !== state.hoveredId) {
+            playClick(2000, 0.008, 0.02);
+          }
+          state.hoveredId = hit ? hit.id : null;
+        });
+
+        canvas.addEventListener("mousedown", (e) => {
+          ensureAudio();
+          if (state.drawMode) {
+            state.isDrawing = true;
+            state.drawPoints = [unprojectToLayer(e.clientX, e.clientY, state.zTarget)];
+            return;
+          }
+
+          const hit = hitTest(e.clientX, e.clientY);
+
+          // Complete Tether if armed
+          if (state.tetherMode && state.tetherFromId) {
+            if (hit && hit.id !== state.tetherFromId) {
+              state.tethers.push({ from: state.tetherFromId, to: hit.id, polarity: 1 });
+              playClick(1600, 0.04, 0.08);
+              log(`TETHER LOCKED: ${state.tetherFromId} --[+]--> ${hit.id}`);
+            }
+            state.tetherMode = false;
+            state.tetherFromId = null;
+            return;
+          }
+
+          if (hit) {
+            if (!e.shiftKey) state.lockedIds.clear();
+            state.lockedIds.add(hit.id);
+            hit.energy = 0.7;
+            playHandleTone(hit, hit.layer - state.zFocus, 1);
+
+            // Prepare X/Y displacement drag
+            const pt = unprojectToLayer(e.clientX, e.clientY, hit.layer);
+            state.isDragging = true;
+            state.dragOffset = { x: pt.x - hit.x, y: pt.y - hit.y };
+            log(`ADDRESS LOCK: ${hit.id} [${hit.label}] @ T_${hit.layer}`);
+          } else {
+            if (!e.shiftKey) state.lockedIds.clear();
+          }
+        });
+
+        window.addEventListener("mouseup", () => {
+          state.isDragging = false;
+          if (state.isDrawing) {
+            state.isDrawing = false;
+            if (state.drawPoints.length >= 3) {
+              const xs = state.drawPoints.map((p) => p.x);
+              const ys = state.drawPoints.map((p) => p.y);
+              const minX = Math.min(...xs),
+                maxX = Math.max(...xs);
+              const minY = Math.min(...ys),
+                maxY = Math.max(...ys);
+              const cx = (minX + maxX) / 2,
+                cy = (minY + maxY) / 2;
+              const w = Math.max(70, maxX - minX + 24);
+              const h = Math.max(50, maxY - minY + 24);
+              const normPts = state.drawPoints.map((p) => [(p.x - cx) / w, (p.y - cy) / h]);
+
+              const sketched = makeHandle({
+                layer: state.zTarget,
+                x: cx,
+                y: cy,
+                w,
+                h,
+                label: `RAW_SKETCH_${nextHandleNum}`,
+                modality: "VISUAL",
+                rep: "SEMANTIC",
+                shape: "STROKE",
+                code: `stroke(pts=${normPts.length})`,
+                freq: Math.round(180 + (1 - (cy + FRAME_H / 2) / FRAME_H) * 420),
+                steps: [1, 0, 0, 1, 0, 0, 1, 0],
+                points: normPts,
+              });
+              sketched.energy = 1;
+              state.handles.push(sketched);
+              state.lockedIds.clear();
+              state.lockedIds.add(sketched.id);
+              playHandleTone(sketched, 0, 1);
+              log(`SKETCH CAPTURED AS HANDLE ${sketched.id} @ T_${state.zTarget}`);
+            }
+            state.drawPoints = [];
+          }
+        });
+
+        window.addEventListener(
+          "wheel",
+          (e) => {
+            e.preventDefault();
+            ensureAudio();
+            const dir = e.deltaY > 0 ? -1 : 1; // scroll down = dive deeper into past
+            const next = Math.min(0, Math.max(state.minLayer, state.zTarget + dir));
+            if (next !== state.zTarget) {
+              state.zTarget = next;
+              playClick(500 + (next - state.minLayer) * 140, 0.015, 0.04);
+            }
+          },
+          { passive: false },
+        );
+
+        window.addEventListener("keydown", (e) => {
+          if (e.repeat && !["w", "s", "W", "S"].includes(e.key)) return;
+          const k = e.key.toLowerCase();
+          if (k === "tab") {
+            e.preventDefault();
+            opToggleScope();
+          } else if (k === " ") {
+            e.preventDefault();
+            opToggleClock();
+          } else if (k === "x") opShatter();
+          else if (k === "f") opFuse();
+          else if (k === "t") opTransduce();
+          else if (k === "l") opStartTether();
+          else if (k === "p") opFlipPolarity();
+          else if (k === "q") opShiftZ(-1);
+          else if (k === "e") opShiftZ(1);
+          else if (k === "b") opToggleBore();
+          else if (k === "d") {
+            state.drawMode = true;
+          } else if (k === "w") {
+            state.zTarget = Math.min(0, state.zTarget + 1);
+            ensureAudio();
+            playClick(900, 0.015, 0.04);
+          } else if (k === "s") {
+            state.zTarget = Math.max(state.minLayer, state.zTarget - 1);
+            ensureAudio();
+            playClick(520, 0.015, 0.04);
+          } else if (k === "escape") {
+            state.tetherMode = false;
+            state.drawMode = false;
+            state.lockedIds.clear();
+          }
+        });
+
+        window.addEventListener("keyup", (e) => {
+          if (e.key.toLowerCase() === "d") state.drawMode = false;
+        });
+
+        // Bottom Bar Button Bindings
+        document.getElementById("eigen-bar").addEventListener("click", (e) => {
+          const btn = e.target.closest(".op-btn");
+          if (!btn) return;
+          const act = btn.dataset.act;
+          if (act === "scope") opToggleScope();
+          else if (act === "shatter") opShatter();
+          else if (act === "fuse") opFuse();
+          else if (act === "transduce") opTransduce();
+          else if (act === "tether") opStartTether();
+          else if (act === "polarity") opFlipPolarity();
+          else if (act === "push") opShiftZ(-1);
+          else if (act === "pull") opShiftZ(1);
+          else if (act === "bore") opToggleBore();
+          else if (act === "draw") {
+            state.drawMode = !state.drawMode;
+            log(`SKETCH MODE: ${state.drawMode ? "ON" : "OFF"}`);
+          } else if (act === "clock") opToggleClock();
+        });
+
+        // =========================================================================
+        // 7. RUNTIME CLOCK & SIGNAL PROPAGATION
+        // =========================================================================
+        function tickClock(now) {
+          if (!state.clockRunning) return;
+          if (now - state.lastStepTime < state.stepMs) return;
+          state.lastStepTime = now;
+          const step = state.clockStep % 8;
+          state.clockStep++;
+
+          state.handles.forEach((h) => {
+            if (h.steps[step]) {
+              h.energy = 1.0;
+              playHandleTone(h, h.layer - state.zFocus, 1);
+
+              // Emit tether signal packets
+              state.tethers.forEach((t) => {
+                if (t.from === h.id) {
+                  state.pulses.push({ from: t.from, to: t.to, polarity: t.polarity, progress: 0 });
+                }
+              });
+            }
+          });
+        }
+
+        // =========================================================================
+        // 8. RENDERING — MONOCHROME PRECISION OPTICS
+        // =========================================================================
+        function drawFramePlane(layerIdx) {
+          const dz = layerIdx - state.zFocus;
+          const absZ = Math.abs(dz);
+          if (dz > 0.85) return; // Behind camera
+
+          const tl = project(-FRAME_W / 2, -FRAME_H / 2, layerIdx);
+          const br = project(FRAME_W / 2, FRAME_H / 2, layerIdx);
+          if (!tl.visible || !br.visible) return;
+
+          const isFocused = Math.round(state.zTarget) === layerIdx;
+          let alpha = dz > 0.05 ? Math.max(0.05, 0.28 - dz * 0.3) : Math.max(0.12, 1.0 - absZ * 0.24);
+
+          ctx.save();
+          ctx.strokeStyle = isFocused ? `rgba(255,255,255,${alpha})` : `rgba(255,255,255,${alpha * 0.45})`;
+          ctx.lineWidth = isFocused ? 1.2 : 0.75;
+          if (!isFocused) ctx.setLineDash([4, 6]);
+          ctx.strokeRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
+          ctx.setLineDash([]);
+
+          // Corner precision ticks on active plane
+          if (isFocused) {
+            const m = 10;
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 2;
+            [
+              [tl.sx, tl.sy, 1, 1],
+              [br.sx, tl.sy, -1, 1],
+              [tl.sx, br.sy, 1, -1],
+              [br.sx, br.sy, -1, -1],
+            ].forEach(([cx, cy, dx, dy]) => {
+              ctx.beginPath();
+              ctx.moveTo(cx, cy + dy * m);
+              ctx.lineTo(cx, cy);
+              ctx.lineTo(cx + dx * m, cy);
+              ctx.stroke();
+            });
+          }
+
+          // Subtle internal grid in X-Ray mode
+          if (state.spectrum === "SYMBOLIC" && isFocused) {
+            ctx.strokeStyle = "rgba(255,255,255,0.08)";
+            ctx.lineWidth = 0.5;
+            const steps = 8;
+            for (let i = 1; i < steps; i++) {
+              const gx = tl.sx + ((br.sx - tl.sx) * i) / steps;
+              ctx.beginPath();
+              ctx.moveTo(gx, tl.sy);
+              ctx.lineTo(gx, br.sy);
+              ctx.stroke();
+            }
+            for (let j = 1; j < 5; j++) {
+              const gy = tl.sy + ((br.sy - tl.sy) * j) / 5;
+              ctx.beginPath();
+              ctx.moveTo(tl.sx, gy);
+              ctx.lineTo(br.sx, gy);
+              ctx.stroke();
+            }
+          }
+
+          // Layer index tag
+          ctx.fillStyle = isFocused ? "#fff" : `rgba(255,255,255,${alpha * 0.6})`;
+          ctx.font = "10px monospace";
+          ctx.fillText(`LAYER T_${layerIdx}${layerIdx === 0 ? " [SURFACE]" : ""}`, tl.sx + 4, tl.sy - 6);
+          ctx.restore();
+        }
+
+        function drawHandle(h, time) {
+          const dz = h.zAnim - state.zFocus;
+          if (dz > 0.85) return;
+          const p = project(h.x, h.y, h.zAnim);
+          if (!p.visible) return;
+
+          const w = h.w * p.scale;
+          const hgt = h.h * p.scale;
+          const x0 = p.sx - w / 2;
+          const y0 = p.sy - hgt / 2;
+
+          const isFocused = Math.abs(dz) < 0.35;
+          const isLocked = state.lockedIds.has(h.id);
+          const isHovered = state.hoveredId === h.id;
+          const xray = state.spectrum === "SYMBOLIC" || h.rep === "SYMBOLIC";
+
+          let alpha = dz > 0.05 ? Math.max(0.06, 0.25 - dz * 0.28) : Math.max(0.16, 1.0 - Math.abs(dz) * 0.24);
+          if (isLocked) alpha = Math.min(1, alpha + 0.35);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+
+          // Fill backdrop
+          ctx.fillStyle = h.energy > 0.15 ? `rgba(255,255,255,${0.08 + h.energy * 0.18})` : "rgba(5,5,5,0.78)";
+          ctx.fillRect(x0, y0, w, hgt);
+
+          // Inner visual representation (Semantic vs. Symbolic X-Ray)
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = isFocused ? 1 : 0.7;
+
+          if (xray) {
+            // SYMBOLIC X-RAY REPRESENTATION: crisp wireframe + centroid + live code + step grid
+            ctx.setLineDash([2, 3]);
+            ctx.strokeRect(x0, y0, w, hgt);
+            ctx.setLineDash([]);
+
+            // Diagonal structural cross
+            ctx.strokeStyle = "rgba(255,255,255,0.22)";
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x0 + w, y0 + hgt);
+            ctx.moveTo(x0 + w, y0);
+            ctx.lineTo(x0, y0 + hgt);
+            ctx.stroke();
+
+            // Symbolic code & frequency readout
+            if (p.scale > 0.45) {
+              ctx.fillStyle = "#fff";
+              ctx.font = `${Math.max(8, Math.round(9 * p.scale))}px monospace`;
+              ctx.fillText(h.code.slice(0, 22), x0 + 6, y0 + hgt * 0.46);
+              ctx.fillStyle = "#888";
+              ctx.fillText(`${h.modality} // ${h.freq}Hz`, x0 + 6, y0 + hgt * 0.64);
+
+              // 8-step Strudel rhythm strip along bottom edge
+              const sw = (w - 12) / 8;
+              for (let i = 0; i < 8; i++) {
+                const activeStep = state.clockRunning && state.clockStep % 8 === i;
+                ctx.fillStyle = h.steps[i] ? (activeStep ? "#fff" : "#aaa") : "#222";
+                ctx.fillRect(x0 + 6 + i * sw, y0 + hgt - 9 * p.scale, sw - 2, 4 * p.scale);
+              }
+            }
+          } else {
+            // SEMANTIC REPRESENTATION: tactile monochrome patterns/waveforms/strokes
+            ctx.strokeRect(x0, y0, w, hgt);
+            ctx.beginPath();
+            if (h.shape === "GRID") {
+              // Brutalist hatched architectural steps
+              const cols = 6;
+              for (let i = 0; i < cols; i++) {
+                const bx = x0 + 8 + i * ((w - 16) / cols);
+                const bh = (hgt - 24) * ((i + 1) / cols) * (0.88 + h.energy * 0.14);
+                ctx.strokeRect(bx, y0 + hgt - 10 - bh, (w - 22) / cols, bh);
+              }
+            } else if (h.shape === "WAVE") {
+              // Live breathing sonic waveform
+              const midY = y0 + hgt / 2;
+              const pts = 32;
+              for (let i = 0; i <= pts; i++) {
+                const t = i / pts;
+                const amp = hgt * 0.28 * (0.4 + h.energy * 0.8) * Math.sin(t * Math.PI);
+                const wy = midY + Math.sin(t * 16 + time * 0.005 * (h.freq / 150)) * amp;
+                const wx = x0 + 6 + t * (w - 12);
+                if (i === 0) ctx.moveTo(wx, wy);
+                else ctx.lineTo(wx, wy);
+              }
+              ctx.stroke();
+            } else if (h.shape === "STROKE" && h.points) {
+              ctx.lineWidth = isFocused ? 2 : 1.1;
+              h.points.forEach(([nx, ny], idx) => {
+                const sx = p.sx + nx * w * (1 + h.energy * 0.06);
+                const sy = p.sy + ny * hgt * (1 + h.energy * 0.06);
+                if (idx === 0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
+              });
+              ctx.stroke();
+            } else if (h.shape === "CORE") {
+              // Concentric fused core-sample rings
+              for (let r = 1; r <= 4; r++) {
+                ctx.beginPath();
+                ctx.arc(p.sx, p.sy, Math.min(w, hgt) * 0.11 * r * (1 + h.energy * 0.12), 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            } else if (h.shape === "SHARD") {
+              // Extracted geometric polygon
+              ctx.moveTo(p.sx, y0 + 8);
+              ctx.lineTo(x0 + w - 10, p.sy + 6);
+              ctx.lineTo(p.sx - 8, y0 + hgt - 8);
+              ctx.lineTo(x0 + 10, p.sy - 6);
+              ctx.closePath();
+              ctx.stroke();
+            } else {
+              // Horizontal sedimentary field lines
+              for (let y = y0 + 14; y < y0 + hgt - 8; y += 9 * p.scale) {
+                ctx.moveTo(x0 + 8, y);
+                ctx.lineTo(x0 + w - 8, y);
+              }
+              ctx.stroke();
+            }
+          }
+
+          // Header tag
+          if (p.scale > 0.42) {
+            ctx.fillStyle = isLocked ? "#fff" : "#aaa";
+            ctx.font = `${Math.max(8, Math.round(9 * p.scale))}px monospace`;
+            ctx.fillText(`${h.id} ${h.label}`, x0, y0 - 4);
+          }
+
+          // TARGET LOCK BRACKETS (SAM / ADDRESS HANDLE)
+          if (isLocked || isHovered) {
+            const pad = isLocked ? 6 : 3;
+            const b = 9 * p.scale;
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = isLocked ? 2 : 1;
+            const bx0 = x0 - pad,
+              by0 = y0 - pad,
+              bx1 = x0 + w + pad,
+              by1 = y0 + hgt + pad;
+            [
+              [bx0, by0, 1, 1],
+              [bx1, by0, -1, 1],
+              [bx0, by1, 1, -1],
+              [bx1, by1, -1, -1],
+            ].forEach(([cx, cy, dx, dy]) => {
+              ctx.beginPath();
+              ctx.moveTo(cx, cy + dy * b);
+              ctx.lineTo(cx, cy);
+              ctx.lineTo(cx + dx * b, cy);
+              ctx.stroke();
+            });
+          }
+
+          ctx.restore();
+        }
+
+        function drawTethers() {
+          state.tethers.forEach((t) => {
+            const a = state.handles.find((h) => h.id === t.from);
+            const b = state.handles.find((h) => h.id === t.to);
+            if (!a || !b) return;
+            const pa = project(a.x, a.y, a.zAnim);
+            const pb = project(b.x, b.y, b.zAnim);
+            if (!pa.visible || !pb.visible) return;
+
+            ctx.save();
+            ctx.strokeStyle = t.polarity > 0 ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.8)";
+            ctx.lineWidth = t.polarity > 0 ? 1 : 1.2;
+            if (t.polarity < 0) ctx.setLineDash([3, 3]); // dashed = tension/repel polarity
+
+            ctx.beginPath();
+            ctx.moveTo(pa.sx, pa.sy);
+            ctx.lineTo(pb.sx, pb.sy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Midpoint polarity glyph (+ or -)
+            const mx = (pa.sx + pb.sx) / 2;
+            const my = (pa.sy + pb.sy) / 2;
+            ctx.fillStyle = "#050505";
+            ctx.fillRect(mx - 7, my - 7, 14, 14);
+            ctx.strokeStyle = "#fff";
+            ctx.strokeRect(mx - 7, my - 7, 14, 14);
+            ctx.fillStyle = "#fff";
+            ctx.font = "10px monospace";
+            ctx.fillText(t.polarity > 0 ? "+" : "-", mx - 3, my + 3.5);
+            ctx.restore();
+          });
+
+          // Live tether aiming preview line
+          if (state.tetherMode && state.tetherFromId) {
+            const src = state.handles.find((h) => h.id === state.tetherFromId);
+            if (src) {
+              const p = project(src.x, src.y, src.zAnim);
+              ctx.save();
+              ctx.strokeStyle = "#fff";
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(p.sx, p.sy);
+              ctx.lineTo(state.mouseX, state.mouseY);
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          // Signal pulses travelling along tethers
+          for (let i = state.pulses.length - 1; i >= 0; i--) {
+            const pulse = state.pulses[i];
+            pulse.progress += 0.045;
+            const a = state.handles.find((h) => h.id === pulse.from);
+            const b = state.handles.find((h) => h.id === pulse.to);
+            if (!a || !b || pulse.progress >= 1) {
+              if (b && pulse.progress >= 1) {
+                b.energy = 1.0;
+                playHandleTone(b, b.layer - state.zFocus, pulse.polarity);
+              }
+              state.pulses.splice(i, 1);
+              continue;
+            }
+            const pa = project(a.x, a.y, a.zAnim);
+            const pb = project(b.x, b.y, b.zAnim);
+            const px = pa.sx + (pb.sx - pa.sx) * pulse.progress;
+            const py = pa.sy + (pb.sy - pa.sy) * pulse.progress;
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(px - 3, py - 3, 6, 6);
+          }
+        }
+
+        function drawBeams() {
+          for (let i = state.beams.length - 1; i >= 0; i--) {
+            const b = state.beams[i];
+            b.alpha -= 0.035;
+            if (b.alpha <= 0) {
+              state.beams.splice(i, 1);
+              continue;
+            }
+            const pFront = project(b.x, b.y, 0);
+            const pBack = project(b.x, b.y, state.minLayer);
+            ctx.save();
+            ctx.strokeStyle = `rgba(255,255,255,${b.alpha})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pFront.sx, pFront.sy);
+            ctx.lineTo(pBack.sx, pBack.sy);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(pFront.sx, pFront.sy, 48 * (1.2 - b.alpha), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        function drawStrataLadder() {
+          // Right-hand vertical Z-depth strata gauge
+          const lx = W - 28;
+          const topY = 92;
+          const botY = H - 88;
+          const count = Math.abs(state.minLayer) + 1;
+          const stepY = count > 1 ? (botY - topY) / (count - 1) : 0;
+
+          ctx.save();
+          ctx.strokeStyle = "#333";
+          ctx.beginPath();
+          ctx.moveTo(lx, topY);
+          ctx.lineTo(lx, botY);
+          ctx.stroke();
+
+          for (let l = 0; l >= state.minLayer; l--) {
+            const idx = -l;
+            const y = topY + idx * stepY;
+            const active = l === state.zTarget;
+            const nHandles = state.handles.filter((h) => h.layer === l).length;
+
+            ctx.strokeStyle = active ? "#fff" : "#666";
+            ctx.beginPath();
+            ctx.moveTo(lx - (active ? 14 : 6), y);
+            ctx.lineTo(lx + 4, y);
+            ctx.stroke();
+
+            ctx.fillStyle = active ? "#fff" : "#666";
+            ctx.font = "9px monospace";
+            ctx.textAlign = "right";
+            ctx.fillText(`T_${l} (${nHandles})`, lx - 18, y + 3);
+          }
+
+          // Sliding aperture bracket
+          const curY = topY + -state.zFocus * stepY;
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(lx - 6, curY - 5, 12, 10);
+          ctx.restore();
+        }
+
+        function drawGunSightReticle() {
+          const x = state.mouseX;
+          const y = state.mouseY;
+          const locked = state.lockedIds.size > 0;
+          const hovering = !!state.hoveredId;
+          const r = state.boreSight ? 44 : hovering ? 20 : 26;
+
+          ctx.save();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1;
+
+          // Outer optical ring (dashed in Bore-Sight mode)
+          if (state.boreSight) ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Precision crosshair ticks
+          const gap = 7,
+            len = 14;
+          ctx.beginPath();
+          ctx.moveTo(x - r - len, y);
+          ctx.lineTo(x - gap, y);
+          ctx.moveTo(x + gap, y);
+          ctx.lineTo(x + r + len, y);
+          ctx.moveTo(x, y - r - len);
+          ctx.lineTo(x, y - gap);
+          ctx.moveTo(x, y + gap);
+          ctx.lineTo(x, y + r + len);
+          ctx.stroke();
+
+          // Center dot
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(x - 1, y - 1, 2, 2);
+
+          // Diegetic reticle telemetry tag
+          const localPt = unprojectToLayer(x, y, state.zTarget);
+          ctx.font = "9px monospace";
+          ctx.fillStyle = "#aaa";
+          const tag = state.drawMode ? "SKETCH_PEN" : state.tetherMode ? "TETHER_DEST" : hovering ? `LOCK:${state.hoveredId}` : `Z:T_${state.zTarget}`;
+          ctx.fillText(tag, x + r + 8, y - 4);
+          ctx.fillStyle = "#555";
+          ctx.fillText(`${Math.round(localPt.x)},${Math.round(localPt.y)}`, x + r + 8, y + 8);
+          ctx.restore();
+        }
+
+        function drawActiveSketch() {
+          if (!state.isDrawing || state.drawPoints.length < 2) return;
+          ctx.save();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          state.drawPoints.forEach((pt, idx) => {
+            const p = project(pt.x, pt.y, state.zTarget);
+            if (idx === 0) ctx.moveTo(p.sx, p.sy);
+            else ctx.lineTo(p.sx, p.sy);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function updateHUD() {
+          document.getElementById("readout-scope").textContent =
+            `OPTICS: ${state.spectrum === "SYMBOLIC" ? "X-RAY SYMBOLIC" : "SURFACE SEMANTIC"}  |  APERTURE: LAYER T_${state.zTarget}`;
+
+          const locked = getPrimaryLocked();
+          const tEl = document.getElementById("readout-target");
+          if (locked) {
+            tEl.className = "";
+            tEl.textContent = `LOCK: ${locked.id} [${locked.label}]  |  ${locked.modality}/${locked.rep}  |  T_${locked.layer}`;
+          } else {
+            tEl.className = "dim";
+            tEl.textContent = "LOCK: NONE (CLICK HANDLE TO ADDRESS)";
+          }
+
+          document.getElementById("readout-clock").textContent = state.clockRunning
+            ? `CLOCK: RUNNING STEP ${(state.clockStep % 8) + 1}/8  [SPACE]`
+            : "CLOCK: HALTED  [SPACE]";
+
+          document.getElementById("readout-mode").textContent =
+            `MODE: ${state.drawMode ? "SKETCH" : state.tetherMode ? "TETHER_ARMED" : "TARGETING"}  |  BORE-SIGHT: ${state.boreSight ? "WIDE" : "SINGLE"} [B]`;
+
+          // Highlight active orthogonal buttons
+          document.querySelectorAll(".op-btn").forEach((btn) => {
+            const act = btn.dataset.act;
+            const isOn =
+              (act === "scope" && state.spectrum === "SYMBOLIC") ||
+              (act === "tether" && state.tetherMode) ||
+              (act === "bore" && state.boreSight) ||
+              (act === "draw" && state.drawMode) ||
+              (act === "clock" && state.clockRunning);
+            btn.classList.toggle("active", isOn);
+          });
+        }
+
+        // =========================================================================
+        // 9. MAIN ANIMATION LOOP
+        // =========================================================================
+        function loop(now) {
+          // Smooth Z-focus interpolation & handle depth animation
+          state.zFocus += (state.zTarget - state.zFocus) * 0.16;
+          state.handles.forEach((h) => {
+            h.zAnim += (h.layer - h.zAnim) * 0.18;
+            h.energy *= 0.91;
+          });
+
+          tickClock(now);
+
+          // Clear stage
+          ctx.fillStyle = "#050505";
+          ctx.fillRect(0, 0, W, H);
+
+          // Subtle cockpit horizon reference ticks
+          ctx.strokeStyle = "rgba(255,255,255,0.08)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(16, H / 2);
+          ctx.lineTo(36, H / 2);
+          ctx.moveTo(W - 56, H / 2);
+          ctx.lineTo(W - 38, H / 2);
+          ctx.moveTo(W / 2, 14);
+          ctx.lineTo(W / 2, 28);
+          ctx.stroke();
+
+          // Render Temporal Strata Back-to-Front (deepest past -> surface T_0)
+          for (let l = state.minLayer; l <= 0; l++) {
+            drawFramePlane(l);
+            state.handles.filter((h) => Math.round(h.layer) === l).forEach((h) => drawHandle(h, now));
+          }
+
+          drawTethers();
+          drawBeams();
+          drawActiveSketch();
+          drawStrataLadder();
+          drawGunSightReticle();
+          updateHUD();
+
+          requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+      })();
+    </script>
+  </body>
+</html>
