@@ -1,5 +1,5 @@
+import { GRID_H, GRID_W, ID_MAX, ID_MIN, QUIET, markerPath } from "./printer/marker.ts";
 import "./style.css";
-import { GRID_H, GRID_W, ID_MAX, ID_MIN, QUIET, markerPath } from "./marker.ts";
 
 /* All page geometry in inches. US Letter portrait. */
 const PAGE_W = 8.5;
