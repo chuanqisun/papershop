@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2-Track Marker Paper</title>
+    <style>
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: #18181b;
+        color: #f4f4f5;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 100vh;
+        padding: 16px;
+        gap: 16px;
+        box-sizing: border-box;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+      }
+
+      input,
+      select,
+      button {
+        background: #27272a;
+        color: #f4f4f5;
+        border: 1px solid #3f3f46;
+        border-radius: 4px;
+        padding: 5px 8px;
+        font-size: 13px;
+      }
+
+      input[type="number"] {
+        width: 85px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover {
+        background: #3f3f46;
+      }
+
+      #paperSvg {
+        background: #ffffff;
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+        max-width: 92vw;
+        max-height: calc(100vh - 80px);
+        width: auto;
+        height: auto;
+        display: block;
+      }
+
+      @media print {
+        body {
+          background: #fff;
+          padding: 0;
+        }
+        .toolbar {
+          display: none;
+        }
+        #paperSvg {
+          box-shadow: none;
+          max-width: 100%;
+          max-height: 100vh;
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <label>ID: <input id="cardIdInput" type="number" min="0" max="65535" value="42137" /></label>
+      <button id="randomIdBtn">Random</button>
+      <select id="presetSelect">
+        <option value="a4" selected>A4 / Card (26&times;38)</option>
+        <option value="square">Square (32&times;32)</option>
+        <option value="wide">Wide (38&times;26)</option>
+      </select>
+      <button id="printBtn">Print</button>
+    </div>
+
+    <svg id="paperSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+
+    <script>
+      /* Extended BCH(64, 16, 24) over GF(2^6) with x^6 + x + 1 */
+      const encodeBCH = (() => {
+        const EXP = new Uint8Array(128);
+        const LOG = new Uint8Array(64);
+        let v = 1;
+        for (let i = 0; i < 63; i++) {
+          EXP[i] = EXP[i + 63] = v;
+          LOG[v] = i;
+          v = (v << 1) ^ (v & 32 ? 0x43 : 0);
+        }
+        const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]]);
+
+        const used = new Uint8Array(63);
+        let g = [1];
+        for (let r = 1; r <= 22; r++) {
+          if (used[r]) continue;
+          let cur = r;
+          const coset = [];
+          while (!used[cur]) {
+            used[cur] = 1;
+            coset.push(cur);
+            cur = (cur * 2) % 63;
+          }
+          for (const e of coset) {
+            const root = EXP[e];
+            const next = new Array(g.length + 1).fill(0);
+            for (let i = 0; i < g.length; i++) {
+              next[i] ^= gfMul(g[i], root);
+              next[i + 1] ^= g[i];
+            }
+            g = next;
+          }
+        }
+        const DEG = g.length - 1; // 47
+
+        return (msg16) => {
+          const poly = new Uint8Array(63);
+          for (let i = 0; i < 16; i++) poly[DEG + i] = (msg16 >>> i) & 1;
+          const rem = poly.slice();
+          for (let i = 62; i >= DEG; i--) {
+            if (rem[i]) {
+              for (let j = 0; j <= DEG; j++) if (g[j]) rem[i - DEG + j] ^= 1;
+            }
+          }
+          const cw = new Uint8Array(64);
+          let parity = 0;
+          for (let i = 0; i < DEG; i++) {
+            cw[i] = rem[i];
+            parity ^= cw[i];
+          }
+          for (let i = DEG; i < 63; i++) {
+            cw[i] = poly[i];
+            parity ^= cw[i];
+          }
+          cw[63] = parity;
+          return cw;
+        };
+      })();
+
+      /* Universal 64-bit Sync Sequence (max run <= 2) */
+      const SYNC_SEQ = (() => {
+        let seed = 0x5eed1234;
+        const rand = () => {
+          seed ^= seed << 13;
+          seed >>>= 0;
+          seed ^= seed >>> 17;
+          seed >>>= 0;
+          seed ^= seed << 5;
+          seed >>>= 0;
+          return seed >>> 0;
+        };
+        const seq = Uint8Array.from({ length: 64 }, (_, i) => i & 1);
+        const hasLongRun = (a) => {
+          for (let i = 0; i < 64; i++) {
+            if (a[i] === a[(i + 1) & 63] && a[i] === a[(i + 2) & 63]) return true;
+          }
+          return false;
+        };
+        const scoreSeq = (a) => {
+          let minD = 99;
+          const rc = Uint8Array.from({ length: 64 }, (_, i) => a[63 - i] ^ 1);
+          for (let i = 0; i < 64; i++) {
+            for (let j = i + 1; j < 64; j++) {
+              let d = 0;
+              for (let k = 0; k < 10; k++) if (a[(i + k) & 63] !== a[(j + k) & 63]) d++;
+              if (d < minD) minD = d;
+            }
+            for (let j = 0; j < 64; j++) {
+              let d = 0;
+              for (let k = 0; k < 10; k++) if (a[(i + k) & 63] !== rc[(j + k) & 63]) d++;
+              if (d < minD) minD = d;
+            }
+          }
+          return minD;
+        };
+        let best = seq.slice(),
+          bestScore = -1;
+        for (let step = 0; step < 600; step++) {
+          const idx = rand() & 63;
+          seq[idx] ^= 1;
+          if (!hasLongRun(seq)) {
+            const sc = scoreSeq(seq);
+            if (sc >= bestScore) {
+              bestScore = sc;
+              best = seq.slice();
+            } else seq[idx] ^= 1;
+          } else seq[idx] ^= 1;
+        }
+        return best;
+      })();
+
+      const WHITEN_MASK = Uint8Array.from({ length: 64 }, (_, i) => (i & 1) ^ ((i >>> 2) & 1));
+      const PRESETS = {
+        a4: { top: 26, right: 38, bottom: 26, left: 38 },
+        square: { top: 32, right: 32, bottom: 32, left: 32 },
+        wide: { top: 38, right: 26, bottom: 38, left: 26 },
+      };
+
+      const svgEl = document.getElementById("paperSvg");
+      const cardIdInput = document.getElementById("cardIdInput");
+      const presetSelect = document.getElementById("presetSelect");
+
+      function render() {
+        const cardId = Math.max(0, Math.min(65535, parseInt(cardIdInput.value, 10) || 0));
+        const { top, right, bottom, left } = PRESETS[presetSelect.value];
+
+        const CELL = 16;
+        const QUIET = 1.5;
+        const gridW = 2 + top + 2;
+        const gridH = 2 + right + 2;
+        const totalW = (gridW + QUIET * 2) * CELL;
+        const totalH = (gridH + QUIET * 2) * CELL;
+        const ox = QUIET * CELL;
+        const oy = QUIET * CELL;
+
+        const cw = encodeBCH(cardId);
+        const perim = new Uint8Array(128);
+        for (let k = 0; k < 64; k++) {
+          perim[2 * k] = SYNC_SEQ[k];
+          perim[2 * k + 1] = cw[(19 * k) % 64] ^ WHITEN_MASK[k];
+        }
+
+        const grid = Array.from({ length: gridH }, () => new Int8Array(gridW));
+        for (const [cx, cy] of [
+          [0, 0],
+          [gridW - 2, 0],
+          [gridW - 2, gridH - 2],
+          [0, gridH - 2],
+        ]) {
+          grid[cy][cx] = 1;
+          grid[cy][cx + 1] = 0;
+          grid[cy + 1][cx] = 0;
+          grid[cy + 1][cx + 1] = 1;
+        }
+
+        let p = 0;
+        const place = (ax, ay, bx, by) => {
+          const bit = perim[p++];
+          grid[ay][ax] = bit === 0 ? 1 : 0;
+          grid[by][bx] = bit === 0 ? 0 : 1;
+        };
+        for (let i = 0; i < top; i++) place(2 + i, 0, 2 + i, 1);
+        for (let i = 0; i < right; i++) place(gridW - 1, 2 + i, gridW - 2, 2 + i);
+        for (let i = 0; i < bottom; i++) place(gridW - 3 - i, gridH - 1, gridW - 3 - i, gridH - 2);
+        for (let i = 0; i < left; i++) place(0, gridH - 3 - i, 1, gridH - 3 - i);
+
+        const rects = [`<rect width="${totalW}" height="${totalH}" fill="#ffffff"/>`];
+        rects.push(`<g fill="#000000" shape-rendering="crispEdges">`);
+        for (let y = 0; y < gridH; y++) {
+          for (let x = 0; x < gridW; x++) {
+            if (grid[y][x] === 1) {
+              rects.push(`<rect x="${ox + x * CELL}" y="${oy + y * CELL}" width="${CELL}" height="${CELL}"/>`);
+            }
+          }
+        }
+        rects.push(`</g>`);
+
+        svgEl.setAttribute("viewBox", `0 0 ${totalW} ${totalH}`);
+        svgEl.setAttribute("width", totalW);
+        svgEl.setAttribute("height", totalH);
+        svgEl.innerHTML = rects.join("");
+      }
+
+      cardIdInput.addEventListener("input", render);
+      presetSelect.addEventListener("change", render);
+      document.getElementById("randomIdBtn").addEventListener("click", () => {
+        cardIdInput.value = Math.floor(Math.random() * 65536);
+        render();
+      });
+      document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+      render();
+    </script>
+  </body>
+</html>

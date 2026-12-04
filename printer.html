@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Marker printer</title>
+    <style>
+      @page {
+        size: letter portrait;
+        margin: 0;
+      }
+      body {
+        margin: 0;
+        padding: 8px;
+        font:
+          13px system-ui,
+          sans-serif;
+        background: #ddd;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      input[type="number"] {
+        width: 80px;
+      }
+      #pages {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .page {
+        width: 425px;
+        height: 550px;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      }
+      .page svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      @media print {
+        body {
+          padding: 0;
+          background: #fff;
+        }
+        .toolbar {
+          display: none;
+        }
+        #pages {
+          display: block;
+        }
+        .page {
+          width: 8.5in;
+          height: 11in;
+          overflow: hidden;
+          box-shadow: none;
+          break-after: page;
+        }
+        .page:last-child {
+          break-after: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <label>ID from <input id="idFrom" type="number" min="0" max="65535" /></label>
+      <label>to <input id="idTo" type="number" min="0" max="65535" /></label>
+      <label
+        >Layout
+        <select id="layout"></select
+      ></label>
+      <label><input id="cuts" type="checkbox" /> Crop marks</label>
+      <label><input id="showId" type="checkbox" /> Show ID</label>
+      <button id="print">Print</button>
+      <span id="info"></span>
+    </div>
+    <div id="pages"></div>
+    <script type="module" src="/src/printer.ts"></script>
+  </body>
+</html>
