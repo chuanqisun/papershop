@@ -86,7 +86,7 @@
       (call $apply_h (local.get $H) (select (f64.const 24) (f64.const 0) (i32.or (i32.eq (local.get $i) (i32.const 1)) (i32.eq (local.get $i) (i32.const 2)))) (select (f64.const 32) (f64.const 0) (i32.ge_s (local.get $i) (i32.const 2))))
       (local.set $ey) (local.set $ex)
       (if (f64.gt (f64.sqrt (f64.add (f64.mul (f64.sub (local.get $px) (local.get $ex)) (f64.sub (local.get $px) (local.get $ex))) (f64.mul (f64.sub (local.get $py) (local.get $ey)) (f64.sub (local.get $py) (local.get $ey)))))
-                  (f64.mul (f64.const 0.08) (f64.convert_i32_s (select (global.get $imgW) (global.get $imgH) (i32.gt_s (global.get $imgW) (global.get $imgH))))))
+                  (f64.mul (f64.const 0.025) (f64.convert_i32_s (select (global.get $imgW) (global.get $imgH) (i32.gt_s (global.get $imgW) (global.get $imgH))))))
         (then (return (i32.const 0))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $chk (i32.lt_s (local.get $i) (i32.const 4))))
