@@ -95,7 +95,7 @@ const project = (H: number[], x: number, y: number): Pt => {
 function smallestEigenvector(S: number[][]): number[] {
   const n = S.length;
   const A = S.map((r) => r.slice());
-  const V = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+  const V: number[][] = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j): number => (i === j ? 1 : 0)));
   for (let it = 0; it < 100; it++) {
     let p = 0, q = 1, mo = 0;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.abs(A[i][j]) > mo) { mo = Math.abs(A[i][j]); p = i; q = j; }
