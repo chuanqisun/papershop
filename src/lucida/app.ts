@@ -170,6 +170,42 @@ async function refreshCameras() {
   if (cams.some((c) => c.deviceId === prev)) cameraSel.value = prev;
 }
 
+/* ---------- recording ---------- */
+
+/** Raw camera footage of the current session (Start -> Stop), downloaded when the session ends. */
+let recorder: MediaRecorder | undefined;
+const RECORD_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+
+function startRecording(s: MediaStream) {
+  if (typeof MediaRecorder === "undefined") {
+    errorEl.textContent = "Recording is not supported in this browser";
+    return;
+  }
+  const mimeType = RECORD_TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+  const chunks: Blob[] = [];
+  const started = new Date();
+  const rec = new MediaRecorder(s, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 12_000_000 });
+  rec.addEventListener("dataavailable", (e) => e.data.size && chunks.push(e.data));
+  rec.addEventListener("stop", () => {
+    if (!chunks.length) return;
+    const type = rec.mimeType || chunks[0].type || "video/webm";
+    const url = URL.createObjectURL(new Blob(chunks, { type }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `lucida-${started.toISOString().replace(/[:.]/g, "-")}.${type.includes("mp4") ? "mp4" : "webm"}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  });
+  rec.start(1000); // 1 s chunks, so little is lost if the tab dies
+  recorder = rec;
+}
+
+/** Ends the recording; its "stop" handler downloads the file. Must run before the camera tracks are stopped. */
+function stopRecording() {
+  if (recorder?.state !== "inactive") recorder?.stop();
+  recorder = undefined;
+}
+
 async function start() {
   errorEl.textContent = "";
   try {
@@ -190,6 +226,7 @@ async function start() {
     }
     video.srcObject = stream;
     await video.play();
+    startRecording(stream);
     grabber = new FrameGrabber(tracker, video);
     tracker.reset();
     running = true;
@@ -203,6 +240,7 @@ async function start() {
 
 function stop() {
   running = false;
+  stopRecording();
   stream?.getTracks().forEach((t) => t.stop());
   stream = undefined;
   video.srcObject = null;
@@ -252,7 +290,8 @@ async function loop() {
           composite();
         }
         const others = r.markers.length > 1 ? ` (${r.markers.length - 1} other sheet(s) ignored)` : "";
-        statusEl.textContent = m ? `sheet ${m.id}${others} | tracker ${r.processMs.toFixed(1)} ms` : "looking for a sheet…";
+        const rec = recorder ? "● REC | " : "";
+        statusEl.textContent = rec + (m ? `sheet ${m.id}${others} | tracker ${r.processMs.toFixed(1)} ms` : "looking for a sheet…");
       }
     } catch (e) {
       errorEl.textContent = String((e as Error).message ?? e);
