@@ -9,4 +9,15 @@
  *   tracker.rgbaView(w, h).set(imageData.data);
  *   for (const m of tracker.processRgba(w, h)) console.log(m.id, m.t);
  */
-export { DEFAULT_OPTIONS, type Marker, MarkerTracker, type Stats, type TrackerOptions, type WasmSource } from "./tracker.ts";
+export {
+  type CameraIntrinsics,
+  DEFAULT_OPTIONS,
+  type Marker,
+  MarkerTracker,
+  projectPoint,
+  resolveCamera,
+  type ResolvedCamera,
+  type Stats,
+  type TrackerOptions,
+  type WasmSource,
+} from "./tracker.ts";

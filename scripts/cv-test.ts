@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { MarkerTracker, type Marker } from "../src/cv/tracker.ts";
+import { MarkerTracker, projectPoint, type CameraIntrinsics, type Marker } from "../src/cv/tracker.ts";
 import { Canvas, decodeFrames, writePng } from "./cv-io.ts";
 
 const args = process.argv.slice(2);
@@ -50,8 +50,12 @@ const wasm = readFileSync(join(root, "src/cv/wasm/tracker.wasm"));
   }
   console.log(bad ? `TABLE CHECK FAILED (${bad})` : "tables OK (id codes + junction polarity match the printer)");
 }
+/** Calibrated intrinsics of the camera that took dataset/v2/photos (Zhang calibration, RMS 0.38 px). */
+const intrinsicsPath = opt("--intrinsics") ?? join(root, "src/cv/intrinsics.json");
+const V2_CAMERA: CameraIntrinsics = JSON.parse(readFileSync(intrinsicsPath, "utf8"));
 const tracker = await MarkerTracker.create(wasm, {
   debug: !!outDir,
+  ...(flag("--no-calib") ? {} : { camera: V2_CAMERA }),
   ...(opt("--ids") ? { idCount: +opt("--ids")! } : {}),
   ...(opt("--ridge") ? { hypRidge: +opt("--ridge")! } : {}),
   ...(opt("--known") ? { minKnownBits: +opt("--known")! } : {}),
@@ -78,7 +82,7 @@ function overlay(rgba: Uint8Array, w: number, h: number, markers: Marker[], path
   const sad = tracker.debugSaddles();
   for (let i = 0; i < sad.length; i += 2) c.dot(sad[i], sad[i + 1], 1, [255, 255, 0]);
   for (const f of tracker.debugFragments()) for (let i = 2; i < f.length; i += 2) c.line(f[i - 2], f[i - 1], f[i], f[i + 1], [0, 255, 255]);
-  const { fx, cx, cy } = cam(w, h);
+  const camR = tracker.resolvedCamera(w, h);
   for (const m of markers) {
     const col = COL[m.id % COL.length];
     for (let k = 0; k < 4; k++) {
@@ -88,12 +92,7 @@ function overlay(rgba: Uint8Array, w: number, h: number, markers: Marker[], path
     const mx = (m.corners[0] + m.corners[4]) / 2, my = (m.corners[1] + m.corners[5]) / 2;
     text(c, String(m.id), mx - 6, my - 8, col, 4);
     // pose axes (60 mm) from the sheet centre
-    const proj = (p: number[]) => {
-      const X = m.R[0] * p[0] + m.R[1] * p[1] + m.R[2] * p[2] + m.t[0];
-      const Y = m.R[3] * p[0] + m.R[4] * p[1] + m.R[5] * p[2] + m.t[1];
-      const Z = m.R[6] * p[0] + m.R[7] * p[1] + m.R[8] * p[2] + m.t[2];
-      return [cx + (fx * X) / Z, cy + (fx * Y) / Z];
-    };
+    const proj = (p: number[]) => projectPoint(camR, m.R, m.t, p);
     const o = proj([0, 0, 0]);
     for (const [ax, ac] of [[[60, 0, 0], [255, 0, 0]], [[0, 60, 0], [0, 255, 0]], [[0, 0, -60], [60, 60, 255]]] as const) {
       const e = proj([...ax]);
@@ -102,7 +101,6 @@ function overlay(rgba: Uint8Array, w: number, h: number, markers: Marker[], path
   }
   writePng(path, c.data, w, h);
 }
-const cam = (w: number, h: number) => ({ fx: w / 2 / Math.tan((tracker.options.hfov * Math.PI) / 360), cx: w / 2, cy: h / 2 });
 
 /** Pose self-consistency: R orthonormal, det +1, and K(R p + t) reproduces the homography-projected corners. */
 function poseError(m: Marker, w: number, h: number) {
@@ -114,13 +112,13 @@ function poseError(m: Marker, w: number, h: number) {
     ortho = Math.max(ortho, Math.abs(s - (i === j ? 1 : 0)));
   }
   const det = R[0] * (R[4] * R[8] - R[5] * R[7]) - R[1] * (R[3] * R[8] - R[5] * R[6]) + R[2] * (R[3] * R[7] - R[4] * R[6]);
-  const { fx, cx, cy } = cam(w, h);
+  const camR = tracker.resolvedCamera(w, h);
   const c = tracker.options.cellMm;
   let rep = 0;
   [[0, 0], [24, 0], [24, 32], [0, 32]].forEach(([x, y], k) => {
     const p = [(x - 12) * c, (y - 16) * c, 0];
-    const X = R[0] * p[0] + R[1] * p[1] + m.t[0], Y = R[3] * p[0] + R[4] * p[1] + m.t[1], Z = R[6] * p[0] + R[7] * p[1] + R[8] * 0 + m.t[2];
-    rep = Math.max(rep, Math.hypot(cx + (fx * X) / Z - m.corners[2 * k], cy + (fx * Y) / Z - m.corners[2 * k + 1]));
+    const [u, v] = projectPoint(camR, R, m.t, p);
+    rep = Math.max(rep, Math.hypot(u - m.corners[2 * k], v - m.corners[2 * k + 1]));
   });
   return { ortho, det, rep };
 }

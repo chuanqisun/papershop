@@ -10,6 +10,54 @@
  *   const markers = tracker.processRgba(w, h);
  */
 
+export type CameraIntrinsics = {
+  width?: number;
+  height?: number;
+  fx: number;
+  fy?: number;
+  cx: number;
+  cy: number;
+  k1?: number;
+  k2?: number;
+  p1?: number;
+  p2?: number;
+};
+
+export type ResolvedCamera = { fx: number; fy: number; cx: number; cy: number; k1: number; k2: number; p1: number; p2: number };
+
+/** Intrinsics used for a w x h frame (explicit camera scaled to the frame, else a rough uncalibrated pinhole, fx = 0.85 w). */
+export function resolveCamera(camera: CameraIntrinsics | undefined, w: number, h: number): ResolvedCamera {
+  if (!camera) {
+    const fx = w * 0.85;
+    return { fx, fy: fx, cx: w / 2, cy: h / 2, k1: 0, k2: 0, p1: 0, p2: 0 };
+  }
+  const sx = camera.width ? w / camera.width : 1;
+  const sy = camera.height ? h / camera.height : 1;
+  return {
+    fx: camera.fx * sx,
+    fy: (camera.fy ?? camera.fx) * sy,
+    cx: camera.cx * sx,
+    cy: camera.cy * sy,
+    k1: camera.k1 ?? 0,
+    k2: camera.k2 ?? 0,
+    p1: camera.p1 ?? 0,
+    p2: camera.p2 ?? 0,
+  };
+}
+
+/** Project a marker-space point (mm, sheet centre origin) to a raw (distorted) pixel using a marker's pose. */
+export function projectPoint(cam: ResolvedCamera, R: ArrayLike<number>, t: ArrayLike<number>, p: ArrayLike<number>): [number, number] {
+  const X = R[0] * p[0] + R[1] * p[1] + R[2] * p[2] + t[0];
+  const Y = R[3] * p[0] + R[4] * p[1] + R[5] * p[2] + t[1];
+  const Z = R[6] * p[0] + R[7] * p[1] + R[8] * p[2] + t[2];
+  const x = X / Z, y = Y / Z;
+  const r2 = x * x + y * y;
+  const rad = 1 + cam.k1 * r2 + cam.k2 * r2 * r2;
+  const xd = x * rad + 2 * cam.p1 * x * y + cam.p2 * (r2 + 2 * x * x);
+  const yd = y * rad + cam.p1 * (r2 + 2 * y * y) + 2 * cam.p2 * x * y;
+  return [cam.cx + cam.fx * xd, cam.cy + cam.fy * yd];
+}
+
 export type TrackerOptions = {
   /** ChESS saddle response threshold (higher = fewer, stronger junctions). */
   threshold: number;
@@ -33,9 +81,8 @@ export type TrackerOptions = {
   ringRadius: number;
   /** Printed size of one marker cell, millimetres (pose translation is reported in mm). */
   cellMm: number;
-  /** Horizontal field of view (deg), used when no explicit camera is given. */
-  hfov: number;
-  camera?: { fx: number; fy: number; cx: number; cy: number };
+  /** Calibrated intrinsics (OpenCV / Brown-Conrady). If width/height are given they are scaled to the actual frame size. */
+  camera?: CameraIntrinsics;
   /** Fill the saddle / fragment debug buffers. */
   debug: boolean;
 };
@@ -52,7 +99,6 @@ export const DEFAULT_OPTIONS: TrackerOptions = {
   maxMisses: 8,
   ringRadius: 3,
   cellMm: 3.34,
-  hfov: 65,
   debug: false,
 };
 
@@ -185,15 +231,22 @@ export class MarkerTracker {
     if (w * h * bytesPerPixel > (bytesPerPixel === 4 ? 1920 * 1080 * 4 : this.grayCapacity)) throw new RangeError("frame too large");
   }
 
+  /** The intrinsics the tracker uses for a w x h frame. */
+  resolvedCamera(w: number, h: number): ResolvedCamera {
+    return resolveCamera(this.options.camera, w, h);
+  }
+
   private camera(w: number, h: number) {
     if (w === this.lastW && h === this.lastH) return;
-    const o = this.options;
-    const c = o.camera ?? { fx: w / 2 / Math.tan((o.hfov * Math.PI) / 360), fy: 0, cx: w / 2, cy: h / 2 };
-    const fy = c.fy || c.fx;
+    const c = this.resolvedCamera(w, h);
     this.dv.setFloat32(this.offParams, c.fx, true);
-    this.dv.setFloat32(this.offParams + 4, fy, true);
+    this.dv.setFloat32(this.offParams + 4, c.fy, true);
     this.dv.setFloat32(this.offParams + 8, c.cx, true);
     this.dv.setFloat32(this.offParams + 12, c.cy, true);
+    this.dv.setFloat32(this.offParams + 64, c.k1, true);
+    this.dv.setFloat32(this.offParams + 68, c.k2, true);
+    this.dv.setFloat32(this.offParams + 72, c.p1, true);
+    this.dv.setFloat32(this.offParams + 76, c.p2, true);
     this.lastW = w;
     this.lastH = h;
   }

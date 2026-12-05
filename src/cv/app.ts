@@ -3,15 +3,16 @@
  * Frames go camera -> WASM memory -> tracker (see FrameGrabber); only the overlay drawing happens in JS.
  */
 import { FrameGrabber, type GrabResult, listCameras, loadTracker, openCamera } from "./browser.ts";
-import type { Marker, MarkerTracker } from "./tracker.ts";
+import defaultIntrinsics from "./intrinsics.json";
+import { type CameraIntrinsics, type Marker, type MarkerTracker, projectPoint } from "./tracker.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const cameraSel = $<HTMLSelectElement>("camera");
 const resSel = $<HTMLSelectElement>("resolution");
 const cellSel = $<HTMLSelectElement>("cell");
-const hfovIn = $<HTMLInputElement>("hfov");
 const idsIn = $<HTMLInputElement>("ids");
 const debugCb = $<HTMLInputElement>("debug");
+const intrinsicsIn = $<HTMLTextAreaElement>("intrinsics");
 const toggleBtn = $<HTMLButtonElement>("toggle");
 const errorEl = $("error");
 const statsEl = $("stats");
@@ -42,15 +43,29 @@ async function refreshCameras() {
 }
 
 function applyOptions() {
+  let camera: CameraIntrinsics | undefined;
+  try {
+    const txt = intrinsicsIn.value.trim();
+    camera = txt ? (JSON.parse(txt) as CameraIntrinsics) : undefined;
+    if (camera && !(camera.fx > 0 && camera.cx > 0 && camera.cy > 0)) camera = undefined;
+    intrinsicsIn.style.outline = "";
+  } catch {
+    intrinsicsIn.style.outline = "2px solid #b00";
+  }
   tracker?.setOptions({
+    camera,
     cellMm: +cellSel.value,
-    hfov: +hfovIn.value || 65,
     idCount: Math.max(4, Math.min(4096, +idsIn.value || 128)),
     debug: debugCb.checked,
     minKnownBits: 14,
   });
 }
-for (const el of [cellSel, hfovIn, idsIn, debugCb]) el.addEventListener("change", applyOptions);
+for (const el of [cellSel, idsIn, debugCb, intrinsicsIn]) el.addEventListener("change", applyOptions);
+// Default intrinsics come from src/cv/intrinsics.json (edit the file, or the box, to change them; clear the box for a rough uncalibrated pinhole).
+{
+  const { width, height, fx, fy, cx, cy, k1, k2, p1, p2 } = defaultIntrinsics;
+  intrinsicsIn.value = JSON.stringify({ width, height, fx, fy, cx, cy, k1, k2, p1, p2 });
+}
 
 async function start() {
   errorEl.textContent = "";
@@ -159,9 +174,7 @@ function draw(r: GrabResult) {
       ctx.stroke();
     }
   }
-  const fx = r.width / 2 / Math.tan(((+hfovIn.value || 65) * Math.PI) / 360);
-  const cx = r.width / 2;
-  const cy = r.height / 2;
+  const cam = t.resolvedCamera(r.width, r.height);
   ctx.font = `bold ${Math.max(14, r.height / 30)}px system-ui`;
   for (const m of r.markers) {
     const col = COLORS[m.id % COLORS.length];
@@ -174,12 +187,7 @@ function draw(r: GrabResult) {
     ctx.fillStyle = col;
     ctx.fillText(String(m.id), (m.corners[0] + m.corners[4]) / 2 - 6, (m.corners[1] + m.corners[5]) / 2 + 6);
     if (m.R[8] === 0 && m.R[0] === 0) continue; // no valid pose
-    const proj = (p: [number, number, number]) => {
-      const X = m.R[0] * p[0] + m.R[1] * p[1] + m.R[2] * p[2] + m.t[0];
-      const Y = m.R[3] * p[0] + m.R[4] * p[1] + m.R[5] * p[2] + m.t[1];
-      const Z = m.R[6] * p[0] + m.R[7] * p[1] + m.R[8] * p[2] + m.t[2];
-      return [cx + (fx * X) / Z, cy + (fx * Y) / Z] as const;
-    };
+    const proj = (p: [number, number, number]) => projectPoint(cam, m.R, m.t, p);
     const o = proj([0, 0, 0]);
     for (const [axis, c] of [[[60, 0, 0], "#f22"], [[0, 60, 0], "#2d2"], [[0, 0, -60], "#36f"]] as const) {
       const e = proj([...axis] as [number, number, number]);

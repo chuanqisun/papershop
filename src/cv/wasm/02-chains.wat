@@ -289,7 +289,7 @@
     (local $sxx f64) (local $sxy f64) (local $syy f64) (local $dx f64) (local $dy f64)
     (local $a f64) (local $c f64) (local $lam f64) (local $n1 f64) (local $n2 f64) (local $vx f64) (local $vy f64) (local $l f64)
     (local $u f64) (local $w f64) (local $lo i32) (local $hi i32) (local $step i32) (local $it i32) (local $n0 f64) (local $e f64) (local $e2 f64)
-    (local $rec i32) (local $start i32) (local $g0 i32) (local $g1 i32) (local $nk i32) (local $nf f64) (local $cell f64) (local $dbg i32)
+    (local $rec i32) (local $start i32) (local $g0 i32) (local $g1 i32) (local $nk i32) (local $nf f64) (local $cell f64) (local $dbg i32) (local $dbx f64) (local $dby f64)
     (local.set $mx (f64.const 0)) (local.set $my (f64.const 0))
     (loop $cen
       (local.set $i (i32.load (i32.add (local.get $ptr) (i32.shl (local.get $k) (i32.const 2)))))
@@ -428,8 +428,10 @@
             (local.set $k (i32.const 0))
             (loop $dp
               (local.set $i (i32.load (i32.add (local.get $ptr) (i32.shl (local.get $k) (i32.const 2)))))
-              (f32.store offset={{OFF_DEBUG_FRAGS}} (i32.add (local.get $dbg) (i32.add (i32.const 4) (i32.shl (local.get $k) (i32.const 3)))) (f32.load offset={{SADDLES}} (i32.mul (local.get $i) (i32.const {{SAD_SIZE}}))))
-              (f32.store offset={{OFF_DEBUG_FRAGS}} (i32.add (local.get $dbg) (i32.add (i32.const 8) (i32.shl (local.get $k) (i32.const 3)))) (f32.load offset={{SADDLES_Y}} (i32.mul (local.get $i) (i32.const {{SAD_SIZE}}))))
+              (call $distort_pt (call $sf (local.get $i) (i32.const 0)) (call $sf (local.get $i) (i32.const 4)))
+              (local.set $dby) (local.set $dbx)
+              (f32.store offset={{OFF_DEBUG_FRAGS}} (i32.add (local.get $dbg) (i32.add (i32.const 4) (i32.shl (local.get $k) (i32.const 3)))) (f32.demote_f64 (local.get $dbx)))
+              (f32.store offset={{OFF_DEBUG_FRAGS}} (i32.add (local.get $dbg) (i32.add (i32.const 8) (i32.shl (local.get $k) (i32.const 3)))) (f32.demote_f64 (local.get $dby)))
               (local.set $k (i32.add (local.get $k) (i32.const 1)))
               (br_if $dp (i32.lt_s (local.get $k) (local.get $m))))
             (global.set $dbgFragTop (i32.add (local.get $dbg) (i32.add (i32.const 4) (i32.shl (local.get $m) (i32.const 3)))))))))
@@ -606,4 +608,5 @@
   (func $prep_sparse (export "prep_sparse") (param $w i32) (param $h i32)
     (global.set $imgW (local.get $w))
     (global.set $imgH (local.get $h))
+    (call $load_camera (local.get $w) (local.get $h))
     (call $build_grid))

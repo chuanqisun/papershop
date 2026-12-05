@@ -78,9 +78,12 @@
           <option value="3.34" selected>Quad letter (cell 3.34 mm)</option>
         </select>
       </label>
-      <label>HFOV&deg; <input id="hfov" type="number" min="20" max="140" value="65" /></label>
       <label>Ids &lt; <input id="ids" type="number" min="4" max="4096" value="128" /></label>
       <label><input id="debug" type="checkbox" /> Debug overlay</label>
+      <label
+        >Intrinsics JSON (optional: fx, fy, cx, cy, k1, k2, p1, p2, width, height)
+        <textarea id="intrinsics" rows="1" cols="36" placeholder='{"fx":800,"cx":640,"cy":360,"k1":0.1}'></textarea
+      ></label>
       <button id="toggle">Start</button>
       <span id="error"></span>
     </div>
