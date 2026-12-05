@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "calibrate": "node scripts/cv-calibrate.ts",
     "build:wasm": "node src/cv/wasm/build.mjs",
     "build": "npm run build:wasm && tsc && vite build",
     "preview": "vite preview",
