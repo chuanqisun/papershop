@@ -22,3 +22,5 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+src/cv/wasm/tracker.wasm
+src/cv/wasm/tracker.full.wat

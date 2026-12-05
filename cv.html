@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Marker tracker</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 8px;
+        font:
+          13px system-ui,
+          sans-serif;
+        background: #ddd;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      input[type="number"] {
+        width: 70px;
+      }
+      #stats {
+        font:
+          12px ui-monospace,
+          monospace;
+        white-space: pre;
+        margin-bottom: 8px;
+      }
+      #main {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      canvas {
+        background: #000;
+        max-width: 100%;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      }
+      table {
+        border-collapse: collapse;
+        font:
+          12px ui-monospace,
+          monospace;
+        background: #fff;
+      }
+      th,
+      td {
+        border: 1px solid #bbb;
+        padding: 2px 8px;
+        text-align: right;
+      }
+      #error {
+        color: #b00;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <label>Camera <select id="camera"></select></label>
+      <label>
+        Resolution
+        <select id="resolution">
+          <option value="640x480">640 × 480</option>
+          <option value="1280x720" selected>1280 × 720</option>
+          <option value="1920x1080">1920 × 1080</option>
+        </select>
+      </label>
+      <label>
+        Paper
+        <select id="cell">
+          <option value="7.34">Full letter (cell 7.34 mm)</option>
+          <option value="4.52">Half letter (cell 4.52 mm)</option>
+          <option value="3.34" selected>Quad letter (cell 3.34 mm)</option>
+        </select>
+      </label>
+      <label>HFOV&deg; <input id="hfov" type="number" min="20" max="140" value="65" /></label>
+      <label>Ids &lt; <input id="ids" type="number" min="4" max="4096" value="128" /></label>
+      <label><input id="debug" type="checkbox" /> Debug overlay</label>
+      <button id="toggle">Start</button>
+      <span id="error"></span>
+    </div>
+    <div id="stats">idle</div>
+    <div id="main">
+      <canvas id="view" width="640" height="360"></canvas>
+      <table id="markers"></table>
+    </div>
+    <video id="video" playsinline muted hidden></video>
+    <script type="module" src="/src/cv/app.ts"></script>
+  </body>
+</html>

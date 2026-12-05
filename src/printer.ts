@@ -127,7 +127,7 @@ const clampId = (s: string, fallback: number) => {
 const params = new URLSearchParams(location.search);
 fromInput.value = params.get("from") ?? "1";
 toInput.value = params.get("to") ?? "4";
-layoutSelect.value = LAYOUTS[params.get("layout") ?? ""] ? params.get("layout")! : "full";
+layoutSelect.value = LAYOUTS[params.get("layout") ?? ""] ? params.get("layout")! : "quad";
 cutsInput.checked = params.get("cuts") !== "0";
 showIdInput.checked = params.get("showId") !== "0";
 
@@ -166,8 +166,8 @@ function render() {
   const cellMm = cellSize(layout.slots[0]) * 25.4;
   info.textContent =
     `IDs ${lo}..${hi}: ${count} sheet(s) on ${html.length} page(s). ` +
-    `Cell ${cellMm.toFixed(2)} mm, border ${(2 * cellMm).toFixed(2)} mm. ` +
-    `Print at 100% / "Actual size", no margins.`;
+    `${GRID_W}×${GRID_H}, cell ${cellMm.toFixed(2)} mm, border ${(2 * cellMm).toFixed(2)} mm, ` +
+    `quiet ${(QUIET * cellMm).toFixed(2)} mm. Print at 100% / "Actual size", no margins.`;
 }
 
 for (const el of [fromInput, toInput, layoutSelect, cutsInput, showIdInput]) {
