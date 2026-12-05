@@ -1,0 +1,2064 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Pattern Brush Lab</title>
+<style>
+  :root {
+    --page: #f0eee6;
+    --paper: #faf8f0;
+    --panel: #fffdf7;
+    --ink: #202c26;
+    --muted: #59625a;
+    --rule: #d5d5c8;
+    --green: #25584b;
+    --green-pale: #e6ede4;
+    --rust: #a24431;
+    --serif: Georgia, "Times New Roman", serif;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--page); font: 1rem/1.5 system-ui, sans-serif; }
+  button, input, select { font: inherit; }
+  button, select { color: inherit; }
+  button, select, .file-button {
+    border: 1px solid var(--rule); border-radius: 6px; background: var(--panel);
+    padding: .43rem .68rem; min-height: 36px; font-size: .875rem; font-weight: 570;
+  }
+  button, select, .file-button, input[type="range"], input[type="checkbox"] { cursor: pointer; }
+  button:hover, .file-button:hover, select:hover { border-color: var(--green); }
+  button:disabled { opacity: .42; cursor: default; }
+  button[aria-pressed="true"], button.primary { color: #fff; background: var(--green); border-color: var(--green); }
+  button[aria-pressed="true"]:hover, button.primary:hover { background: #184439; }
+  :focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; }
+  input[type="range"], input[type="checkbox"] { accent-color: var(--green); }
+  input[type="range"] { min-width: 0; margin: 0; width: 100%; }
+  input[type="file"] { max-width: 100%; }
+  button, h1, h2, h3, p, figure { margin: 0; }
+  output, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  output { color: var(--green); white-space: nowrap; }
+  .shell { width: min(1480px, 100% - 64px); margin-inline: auto; }
+  .masthead { padding: 22px 0 17px; border-bottom: 1px solid var(--rule); }
+  .masthead .shell, .section-head, .card-head, .canvas-foot, .dialog-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 14px;
+  }
+  h1, h2 { font-family: var(--serif); font-weight: 500; letter-spacing: -.04em; line-height: 1.05; }
+  h1 { font-size: clamp(2.5rem, 5vw, 3.65rem); }
+  h2 { font-size: clamp(1.6rem, 3vw, 2.35rem); }
+  .masthead p, .section-head p, .card-head p { color: var(--muted); }
+  .masthead p { margin-top: 8px; }
+  .mast-tools, .buttons, .settings, .toggle, .field, .swatch-tools { display: flex; align-items: center; gap: 8px; }
+  .mast-tools { flex-wrap: wrap; }
+  .field { font-size: .875rem; }
+  .select-wrap { position: relative; display: inline-flex; }
+  select { appearance: none; padding-right: 28px; }
+  .select-wrap::after { content: ""; position: absolute; right: 11px; top: 43%; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+  main { padding-block: 18px 38px; }
+  .workbench { display: grid; grid-template-columns: minmax(340px, .86fr) minmax(0, 1.7fr); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; min-width: 0; padding: 14px; }
+  .card-head { margin-bottom: 12px; }
+  .card-head h2 { font-size: 1.75rem; }
+  .card-head .buttons { flex-shrink: 0; }
+  .file-button { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .file-button svg, .icon-button svg { width: 16px; height: 16px; flex: none; }
+  .icon-button { display: grid; place-items: center; inline-size: 36px; padding: 0; }
+  .canvas-wrap { background: var(--paper); border: 1px solid var(--rule); border-radius: 7px; position: relative; overflow: hidden; }
+  canvas { display: block; width: 100%; }
+  canvas[data-draw], #swatch, #photoPreview { touch-action: none; cursor: crosshair; }
+  #swatch { aspect-ratio: 420 / 280; }
+  #board, .comparison canvas { aspect-ratio: 820 / 300; }
+  .swatch-tools, .settings { margin-top: 11px; flex-wrap: wrap; }
+  .segmented { display: inline-flex; }
+  .segmented button { border-radius: 0; margin-left: -1px; }
+  .segmented button:first-child { border-radius: 6px 0 0 6px; margin: 0; }
+  .segmented button:last-child { border-radius: 0 6px 6px 0; }
+  .segmented button:focus-visible { z-index: 1; }
+  .slider { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 7px; min-width: 84px; flex: 1; font-size: .875rem; }
+  .slider input { grid-column: 1 / -1; }
+  .swatch-tools .slider { margin-left: 5px; max-width: 170px; }
+  .swatch-settings { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; }
+  .swatch-settings .slider { max-width: 190px; }
+  .settings { gap: 16px; }
+  .canvas-foot { margin-top: 9px; gap: 6px; min-height: 19px; align-items: flex-start; color: var(--muted); font-size: .81rem; }
+  .canvas-foot .mono { white-space: nowrap; }
+  .section { margin-top: 21px; }
+  .section-head { margin-bottom: 12px; }
+  .section-head p { margin-top: 5px; font-size: .9rem; }
+  .toggle { font-size: .86rem; white-space: nowrap; }
+  .tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 9px; }
+  .tile {
+    position: relative; display: block; overflow: hidden; padding: 0; text-align: left;
+    border-radius: 8px; min-width: 0; color: var(--ink); background: var(--panel);
+  }
+  .tile[aria-pressed="true"], .tile[aria-pressed="true"]:hover { background: var(--green-pale); color: var(--ink); border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+  .tile canvas { aspect-ratio: 1.83; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .tile[aria-pressed="true"] canvas { border-color: var(--green); }
+  .tile span { display: block; padding: 7px 8px; line-height: 1.25; font-weight: 620; }
+  .comparison { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; }
+  .comparison figure { overflow: hidden; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; }
+  .comparison figcaption { padding: 8px 9px 9px; border-top: 1px solid var(--rule); }
+  .comparison h3 { font-size: .94rem; line-height: 1.25; }
+  .comparison p { margin-top: 3px; color: var(--muted); font-size: .78rem; line-height: 1.28; }
+  .comparison .canvas-wrap { border: 0; border-radius: 0; }
+  .brush-cursor { display: none; position: absolute; z-index: 1; border: 1px dashed var(--rust); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  .brush-cursor.show { display: block; }
+  .snapshot-message { color: var(--rust); }
+  dialog { width: min(760px, calc(100% - 24px)); max-height: calc(100% - 24px); color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
+  dialog::backdrop { background: #16251e99; }
+  dialog p { margin: 6px 0 12px; color: var(--muted); }
+  dialog .buttons { justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  @media (max-width: 1120px) {
+    .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .comparison { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .workbench { grid-template-columns: minmax(310px, .92fr) minmax(0, 1.32fr); }
+    .settings { gap: 10px; }
+  }
+  @media (max-width: 800px) {
+    .shell { width: calc(100% - 28px); }
+    .workbench { grid-template-columns: minmax(0, 1fr); }
+    .comparison { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .masthead .shell { align-items: flex-start; flex-direction: column; }
+  }
+  @media (max-width: 520px) {
+    main { padding-top: 14px; }
+    .masthead { padding-block: 19px; }
+    .masthead p { font-size: .92rem; }
+    .card { padding: 9px; }
+    .card-head h2 { font-size: 1.52rem; }
+    .buttons { gap: 4px; }
+    .settings { gap: 9px; }
+    .tiles, .comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .section-head { align-items: flex-start; flex-wrap: wrap; gap: 5px 12px; }
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="shell">
+    <div>
+      <h1>Pattern Brush Lab</h1>
+      <p>Make a swatch. Paint a few passes. Compare what the same marks can do.</p>
+    </div>
+    <div class="mast-tools">
+      <label class="field">Example
+        <span class="select-wrap">
+          <select id="preset">
+            <option value="leaves">Leaves</option>
+            <option value="waves">Waves</option>
+            <option value="grain">Dry ink</option>
+            <option value="blank">Blank paper</option>
+            <option value="custom" disabled>Custom</option>
+          </select>
+        </span>
+      </label>
+      <button id="demo">Example strokes</button>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <div class="workbench">
+    <section class="card" aria-labelledby="swatch-title">
+      <div class="card-head">
+        <h2 id="swatch-title">Swatch</h2>
+        <div class="buttons">
+          <button id="upload" class="file-button">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="8" r="1.1"/></svg>
+            Import photo
+          </button>
+          <input id="file" type="file" accept="image/*" hidden>
+          <button id="swatch-clear" aria-label="Clear swatch">Clear</button>
+        </div>
+      </div>
+      <div class="canvas-wrap" id="swatch-wrap">
+        <canvas id="swatch" width="420" height="280" aria-label="Draw ink anywhere on the swatch paper. The dashed frame marks the sampled area."></canvas>
+      </div>
+      <div class="swatch-tools">
+        <div class="segmented" role="group" aria-label="Swatch tool">
+          <button type="button" data-tool="ink" aria-pressed="true">Ink</button>
+          <button type="button" data-tool="erase" aria-pressed="false">Erase</button>
+          <button type="button" data-tool="frame" aria-pressed="false">Frame</button>
+        </div>
+        <label class="slider">Nib <output id="nib-value" for="nib">5 px</output><input id="nib" type="range" min="1" max="25" value="5"></label>
+        <button id="swatch-undo" class="icon-button" aria-label="Undo swatch edit" title="Undo swatch edit">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6 3 10l4 4M3 10h11a5 5 0 0 1 0 10h-3"/></svg>
+        </button>
+      </div>
+      <div class="canvas-foot"><span id="swatch-hint">Draw past the dashed sampling frame.</span><span id="frame-size" class="mono"></span></div>
+      <div class="swatch-settings">
+        <button id="ink-preview" aria-pressed="false">Extracted ink</button>
+        <label class="slider">Paper cleanup <output id="cutoff-value" for="cutoff">8%</output><input id="cutoff" type="range" min="0" max="32" value="8"></label>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="canvas-title">
+      <div class="card-head">
+        <h2 id="canvas-title">Canvas</h2>
+        <div class="buttons">
+          <button id="stroke-undo" aria-label="Undo canvas stroke">Undo</button>
+          <button id="stroke-clear" aria-label="Clear canvas strokes">Clear</button>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="board" data-draw width="820" height="300" aria-label="Paint strokes for all comparison canvases."></canvas>
+      </div>
+      <div class="settings">
+        <label class="slider">Brush width <output id="brush-value" for="brush">70 px</output><input id="brush" type="range" min="12" max="142" value="70"></label>
+        <label class="slider">Repeat width <output id="repeat-value" for="repeat">103 px</output><input id="repeat" type="range" min="26" max="200" value="103"></label>
+        <label class="slider">Glaze <output id="opacity-value" for="opacity">40%</output><input id="opacity" type="range" min="10" max="85" value="40"></label>
+      </div>
+      <div class="canvas-foot"><span id="canvas-hint">Paint here or in any stroke preview.</span><span id="stroke-count" class="mono"></span></div>
+    </section>
+  </div>
+  <section class="section" aria-labelledby="tile-title">
+    <div class="section-head">
+      <div><h2 id="tile-title">Repeat studies</h2><p id="tile-status">Choose a tile to use in all stroke previews.</p></div>
+      <label class="toggle"><input type="checkbox" id="seams" checked> Show tile boundaries</label>
+    </div>
+    <div id="tiles" class="tiles"></div>
+  </section>
+  <section class="section" aria-labelledby="stroke-title">
+    <div class="section-head">
+      <div><h2 id="stroke-title">Stroke studies</h2><p>The same gestures, replayed with different rules.</p></div>
+      <span id="material-status" class="mono"></span>
+    </div>
+    <div id="comparison" class="comparison"></div>
+  </section>
+</main>
+<dialog id="photo-dialog" aria-labelledby="photo-title">
+  <div class="dialog-head"><h2 id="photo-title">Crop the paper</h2><button id="photo-close">Cancel</button></div>
+  <p>Drag the four corners around the flat paper. Leave some blank paper around the ink.</p>
+  <div class="canvas-wrap"><canvas id="photoPreview" width="700" height="400" aria-label="Photograph with four draggable crop corners."></canvas></div>
+  <div class="buttons">
+    <span id="photo-status" class="snapshot-message" role="status"></span>
+    <button type="button" id="photo-reset">Reset corners</button>
+    <button type="button" id="photo-apply" class="primary">Use cropped image</button>
+  </div>
+</dialog>
+<div id="announcement" class="sr-only" aria-live="polite"></div>
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const SOURCE_W = 420;
+const SOURCE_H = 280;
+const WIDTH = 820;
+const HEIGHT = 300;
+const TILE = 96;
+const BOARD_PAPER = "#faf8f0";
+const PAPER_RGB = [250, 248, 240];
+const INK = [39, 78, 63];
+const PALETTE = [[38, 88, 73], [155, 67, 51], [73, 76, 130], [132, 97, 36]];
+const DEFAULT_FRAME = { x: 70, y: 44, w: 280, h: 192 };
+
+const source = makeCanvas(SOURCE_W, SOURCE_H, true);
+const swatch = $("swatch");
+const board = $("board");
+const swatchContext = swatch.getContext("2d");
+const tileDefinitions = [
+  ["crop", "Crop", "Repeat the extracted crop as-is."],
+  ["wrap", "Wrap repair", "Use ink beyond the frame to repair the join."],
+  ["infer", "Auto repeat", "Estimate horizontal and vertical periods from the ink."],
+  ["align", "Align motifs", "Regularize discrete motif positions and preserve their shapes."],
+  ["contour", "Clean contours", "Trace a solid silhouette from the soft ink."],
+  ["scatter", "Scatter motifs", "Place whole motifs with wraparound spacing."],
+  ["quilt", "Patch quilt", "Sample ink patches and join them along low-error seams."],
+  ["shared", "Shared edges", "Vary four tile interiors while preserving their shared borders."],
+];
+const studyDefinitions = [
+  ["merge", "Merge", "One fixed pattern revealed through a union of strokes."],
+  ["ribbon", "Ribbon stack", "The tile bends with the path. Later ink sits above earlier ink."],
+  ["stamp", "Stamps", "Intact motifs turn and repeat at equal distances."],
+  ["weave", "Weave", "Ribbons alternate over and under at crossings."],
+  ["interlock", "Interlock", "Whole motifs come from one spaced field."],
+  ["glaze", "Glaze", "Translucent ink builds one layer per pass."],
+  ["multiply", "Multiply", "Translucent passes multiply over the paper."],
+  ["crosshatch", "Crosshatch", "Directional passes retain both angles at an overlap."],
+  ["hybrid", "Grain + stamps", "Paper-aligned grain supports rotating motifs."],
+  ["stitch", "Stitch", "A low-error seam joins the patterns inside overlaps."],
+];
+const tileElements = new Map();
+const studyElements = new Map();
+const undoSwatches = [];
+const strokes = [];
+let activeStroke = null;
+let activeSwatch = null;
+let swatchTool = "ink";
+let presetName = "leaves";
+let showExtracted = false;
+let frame = { ...DEFAULT_FRAME };
+let selectedTile = "align";
+let swatchDirty = true;
+let canvasDirty = true;
+let frameRequest = 0;
+let materials;
+let photo = null;
+let cachedWidth = 0;
+let projected = new WeakMap();
+let penCursor = null;
+
+function makeCanvas(w, h, read = false) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  return { canvas, ctx: canvas.getContext("2d", read ? { willReadFrequently: true } : undefined) };
+}
+
+function clamp(value, low = 0, high = 1) {
+  return Math.min(high, Math.max(low, value));
+}
+
+function mod(value, size) {
+  return ((value % size) + size) % size;
+}
+
+function mix(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function smoothstep(value) {
+  const t = clamp(value);
+  return t * t * (3 - 2 * t);
+}
+
+function rng(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function coordinate(event, canvas) {
+  const bounds = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - bounds.left) * canvas.width / bounds.width,
+    y: (event.clientY - bounds.top) * canvas.height / bounds.height,
+    pressure: event.pointerType === "pen" && event.pressure > 0 ? clamp(.45 + event.pressure, .5, 1.4) : 1,
+  };
+}
+
+function strokeLine(ctx, a, b, width) {
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  if (a.x === b.x && a.y === b.y) {
+    ctx.arc(a.x, a.y, width / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+}
+
+function snapshotSwatch() {
+  undoSwatches.push({ image: source.ctx.getImageData(0, 0, SOURCE_W, SOURCE_H), frame: { ...frame }, example: presetName });
+  if (undoSwatches.length > 16) undoSwatches.shift();
+}
+
+function setPresetName(name) {
+  presetName = name;
+  $("preset").value = name;
+}
+
+function setDirty(swatchChanged = false) {
+  swatchDirty ||= swatchChanged;
+  canvasDirty = true;
+  if (!frameRequest) frameRequest = requestAnimationFrame(update);
+}
+
+function announce(message) {
+  $("announcement").textContent = message;
+}
+
+function renderSwatch() {
+  const ctx = swatchContext;
+  ctx.fillStyle = "#eeece2";
+  ctx.fillRect(0, 0, SOURCE_W, SOURCE_H);
+  ctx.fillStyle = "#faf8f0";
+  ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
+  ctx.fillStyle = "#9ca398";
+  ctx.globalAlpha = .46;
+  for (let y = 10; y < SOURCE_H; y += 14) {
+    for (let x = 10; x < SOURCE_W; x += 14) {
+      ctx.fillRect(x, y, 1.1, 1.1);
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (showExtracted && materials) {
+    ctx.fillStyle = "#d8ddd5";
+    for (let y = 0; y < SOURCE_H; y += 12) {
+      for (let x = (y / 12) % 2 * 12; x < SOURCE_W; x += 24) ctx.fillRect(x, y, 12, 12);
+    }
+    ctx.drawImage(materials.extracted, 0, 0);
+  } else {
+    ctx.drawImage(source.canvas, 0, 0);
+  }
+  ctx.strokeStyle = "#a24431";
+  ctx.lineWidth = swatchTool === "frame" ? 1.9 : 1.45;
+  ctx.setLineDash([5, 4]);
+  ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+  ctx.setLineDash([]);
+  for (const x of [frame.x, frame.x + frame.w]) {
+    for (const y of [frame.y, frame.y + frame.h]) {
+      ctx.fillStyle = "#fcf9ed";
+      ctx.fillRect(x - 3.5, y - 3.5, 7, 7);
+      ctx.strokeRect(x - 3.5, y - 3.5, 7, 7);
+    }
+  }
+  const tag = "SAMPLE";
+  ctx.font = "600 11px system-ui";
+  const tagWidth = ctx.measureText(tag).width + 12;
+  ctx.fillStyle = "#a24431";
+  ctx.fillRect(frame.x, frame.y - 19, tagWidth, 15);
+  ctx.fillStyle = "#fffaf1";
+  ctx.fillText(tag, frame.x + 6, frame.y - 8);
+  $("frame-size").textContent = `${Math.round(frame.w)} × ${Math.round(frame.h)} px`;
+}
+
+function swatchMode(tool) {
+  swatchTool = tool;
+  for (const button of document.querySelectorAll("[data-tool]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+  }
+  $("swatch-hint").textContent = {
+    ink: "Draw past the dashed sampling frame.",
+    erase: "Erase ink anywhere on the paper.",
+    frame: "Drag the frame to move it. Drag a corner to resize.",
+  }[tool];
+  swatch.style.cursor = tool === "frame" ? "move" : "crosshair";
+  renderSwatch();
+}
+
+function beginSwatch(event) {
+  if (event.button !== 0 || activeSwatch) return;
+  const point = coordinate(event, swatch);
+  let corner = null;
+  if (swatchTool === "frame") {
+    for (const x of [0, 1]) {
+      for (const y of [0, 1]) {
+        if (Math.hypot(point.x - frame.x - x * frame.w, point.y - frame.y - y * frame.h) < 15) corner = { x, y };
+      }
+    }
+    if (!corner && (point.x < frame.x || point.x > frame.x + frame.w || point.y < frame.y || point.y > frame.y + frame.h)) return;
+  }
+  snapshotSwatch();
+  activeSwatch = { id: event.pointerId, tool: swatchTool, corner, start: point, latest: point, frame: { ...frame } };
+  swatch.setPointerCapture(event.pointerId);
+  moveSwatch(event);
+}
+
+function moveSwatch(event) {
+  const interaction = activeSwatch;
+  if (!interaction || interaction.id !== event.pointerId) return;
+  const samples = event.getCoalescedEvents?.() || [];
+  for (const sample of samples.length ? samples : [event]) {
+    const point = coordinate(sample, swatch);
+    if (interaction.tool === "frame") {
+      const original = interaction.frame;
+      const dx = point.x - interaction.start.x;
+      const dy = point.y - interaction.start.y;
+      const corner = interaction.corner;
+      if (corner) {
+        const x0 = corner.x ? original.x : clamp(original.x + dx, 12, original.x + original.w - 52);
+        const x1 = corner.x ? clamp(original.x + original.w + dx, original.x + 52, SOURCE_W - 12) : original.x + original.w;
+        const y0 = corner.y ? original.y : clamp(original.y + dy, 23, original.y + original.h - 44);
+        const y1 = corner.y ? clamp(original.y + original.h + dy, original.y + 44, SOURCE_H - 12) : original.y + original.h;
+        frame = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      } else {
+        frame.x = clamp(original.x + dx, 12, SOURCE_W - original.w - 12);
+        frame.y = clamp(original.y + dy, 23, SOURCE_H - original.h - 12);
+      }
+    } else {
+      const ctx = source.ctx;
+      ctx.globalCompositeOperation = interaction.tool === "erase" ? "destination-out" : "source-over";
+      ctx.fillStyle = ctx.strokeStyle = "#222d26";
+      const nib = Number($("nib").value);
+      strokeLine(ctx, interaction.latest, point, nib * point.pressure * (interaction.tool === "erase" ? 2.4 : 1));
+      ctx.globalCompositeOperation = "source-over";
+    }
+    interaction.latest = point;
+  }
+  setPresetName("custom");
+  setDirty(true);
+}
+
+function endSwatch(event) {
+  if (activeSwatch?.id !== event.pointerId) return;
+  if (event.type === "pointerup") moveSwatch(event);
+  activeSwatch = null;
+}
+
+const linear = Float32Array.from({ length: 256 }, (_, value) => {
+  const s = value / 255;
+  return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+});
+
+function recoverInk() {
+  const pixels = source.ctx.getImageData(0, 0, SOURCE_W, SOURCE_H).data;
+  const light = new Float32Array(SOURCE_W * SOURCE_H);
+  for (let i = 0, p = 0; i < light.length; i++, p += 4) {
+    const shade = .2126 * linear[pixels[p]] + .7152 * linear[pixels[p + 1]] + .0722 * linear[pixels[p + 2]];
+    light[i] = mix(1, shade, pixels[p + 3] / 255);
+  }
+
+  const columns = 10;
+  const rows = 7;
+  const paper = new Float32Array(columns * rows);
+  const histogram = new Uint16Array(64);
+  const top = new Float32Array(columns * rows);
+  for (let cy = 0; cy < rows; cy++) {
+    for (let cx = 0; cx < columns; cx++) {
+      const x = (cx + .5) * SOURCE_W / columns;
+      const y = (cy + .5) * SOURCE_H / rows;
+      histogram.fill(0);
+      let count = 0;
+      for (let py = Math.max(0, Math.round(y - 30)); py < Math.min(SOURCE_H, y + 30); py += 2) {
+        for (let px = Math.max(0, Math.round(x - 31)); px < Math.min(SOURCE_W, x + 31); px += 2) {
+          histogram[Math.round(light[py * SOURCE_W + px] * 63)]++;
+          count++;
+        }
+      }
+      let bin = 63;
+      let high = histogram[bin];
+      while (bin > 0 && high < count * .16) high += histogram[--bin];
+      top[cy * columns + cx] = bin / 63;
+    }
+  }
+  for (let cy = 0; cy < rows; cy++) {
+    for (let cx = 0; cx < columns; cx++) {
+      const index = cy * columns + cx;
+      let peak = top[index];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          peak = Math.max(peak, top[clamp(cy + dy, 0, rows - 1) * columns + clamp(cx + dx, 0, columns - 1)]);
+        }
+      }
+      paper[index] = clamp(mix(top[index], peak, .34), .13, 1);
+    }
+  }
+
+  const threshold = Number($("cutoff").value) / 100;
+  const ink = new Float32Array(light.length);
+  for (let y = 0, i = 0; y < SOURCE_H; y++) {
+    for (let x = 0; x < SOURCE_W; x++, i++) {
+      const background = sampleImage(paper, columns, rows, (x + .5) * columns / SOURCE_W - .5, (y + .5) * rows / SOURCE_H - .5, true);
+      const amount = clamp((background - light[i]) / Math.max(.11, background - .025));
+      ink[i] = clamp((amount - threshold) / (1 - threshold));
+    }
+  }
+  return ink;
+}
+
+function sampleImage(pixels, w, h, x, y, keepEdge = false) {
+  if (!keepEdge && (x < -.5 || y < -.5 || x > w - .5 || y > h - .5)) return 0;
+  x = clamp(x, 0, w - 1);
+  y = clamp(y, 0, h - 1);
+  const left = x | 0;
+  const top = y | 0;
+  const right = Math.min(left + 1, w - 1);
+  const bottom = Math.min(top + 1, h - 1);
+  return mix(
+    mix(pixels[top * w + left], pixels[top * w + right], x - left),
+    mix(pixels[bottom * w + left], pixels[bottom * w + right], x - left),
+    y - top,
+  );
+}
+
+function readCrop(ink, box, seam = false) {
+  const pixels = new Float32Array(TILE * TILE);
+  const feather = .14;
+  const through = (u, v) => {
+    const x = box.x + u * box.w - .5;
+    const y = box.y + v * box.h - .5;
+    const dx = box.w / (4 * TILE);
+    const dy = box.h / (4 * TILE);
+    return (sampleImage(ink, SOURCE_W, SOURCE_H, x - dx, y - dy) + sampleImage(ink, SOURCE_W, SOURCE_H, x + dx, y - dy) +
+      sampleImage(ink, SOURCE_W, SOURCE_H, x - dx, y + dy) + sampleImage(ink, SOURCE_W, SOURCE_H, x + dx, y + dy)) * .25;
+  };
+  // Both sides converge to the same blend at the periodic boundary.
+  const edge = (position) => {
+    if (position < feather) return smoothstep((feather - position) / feather) * .5;
+    if (position > 1 - feather) return smoothstep((position - 1 + feather) / feather) * .5;
+    return 0;
+  };
+  const join = (a, b, weight) => mix(a, b, weight) + (Math.max(a, b) - (a + b) / 2) * weight * .75;
+  for (let y = 0, i = 0; y < TILE; y++) {
+    const v = (y + .5) / TILE;
+    const ay = seam ? edge(v) : 0;
+    const otherV = v < .5 ? v + 1 : v - 1;
+    for (let x = 0; x < TILE; x++, i++) {
+      const u = (x + .5) / TILE;
+      const ax = seam ? edge(u) : 0;
+      const otherU = u < .5 ? u + 1 : u - 1;
+      let value = through(u, v);
+      if (ax) value = join(value, through(otherU, v), ax);
+      if (ay) {
+        let other = through(u, otherV);
+        if (ax) other = join(other, through(otherU, otherV), ax);
+        value = join(value, other, ay);
+      }
+      pixels[i] = value;
+    }
+  }
+  return pixels;
+}
+
+function estimatePeriod(pixels, alongX) {
+  const scores = new Float32Array(68);
+  const read = alongX ? (x, y) => pixels[y * TILE + x] : (x, y) => pixels[x * TILE + y];
+  for (let offset = 11; offset < scores.length; offset++) {
+    let sumA = 0, sumB = 0, ab = 0, aa = 0, bb = 0, count = 0;
+    for (let y = 1; y < TILE; y += 2) {
+      for (let x = 1; x < TILE - offset; x += 2) {
+        const a = read(x, y);
+        const b = read(x + offset, y);
+        sumA += a;
+        sumB += b;
+        ab += a * b;
+        aa += a * a;
+        bb += b * b;
+        count++;
+      }
+    }
+    const energy = Math.sqrt((aa - sumA * sumA / count) * (bb - sumB * sumB / count));
+    scores[offset] = energy > 4 ? (ab - sumA * sumB / count) / energy - offset * .0015 : -1;
+  }
+  let best = 0;
+  for (let d = 12; d < scores.length - 1; d++) {
+    if (scores[d] >= .35 && scores[d] > scores[d - 1] && scores[d] >= scores[d + 1] && (!best || scores[d] > scores[best] + .075)) best = d;
+  }
+  return best;
+}
+
+function softenForCorrelation(pixels) {
+  const horizontal = new Float32Array(pixels.length);
+  const result = new Float32Array(pixels.length);
+  const kernel = [1, 2, 3, 4, 3, 2, 1];
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      for (let k = 0; k < kernel.length; k++) horizontal[y * TILE + x] += pixels[y * TILE + clamp(x + k - 3, 0, TILE - 1)] * kernel[k] / 16;
+    }
+  }
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      for (let k = 0; k < kernel.length; k++) result[y * TILE + x] += horizontal[clamp(y + k - 3, 0, TILE - 1) * TILE + x] * kernel[k] / 16;
+    }
+  }
+  return result;
+}
+
+function chooseRepeatStart(pixels, period, alongX) {
+  if (!period) return 0;
+  let best = 0;
+  let least = Infinity;
+  for (let start = 0; start <= TILE - period; start += 2) {
+    let cost = 0;
+    for (let y = 0; y < TILE; y += 2) {
+      const a = alongX ? y * TILE + start : start * TILE + y;
+      const b = alongX ? a + period - 1 : a + (period - 1) * TILE;
+      cost += Math.abs(pixels[a] - pixels[b]) + .09 * (pixels[a] + pixels[b]);
+    }
+    if (cost < least) {
+      least = cost;
+      best = start;
+    }
+  }
+  return best;
+}
+
+function findMotifs(pixels) {
+  const ids = new Int32Array(pixels.length);
+  const queue = new Int32Array(pixels.length);
+  const motifs = [];
+  let label = 0;
+  for (let position = 0; position < pixels.length; position++) {
+    if (pixels[position] < .35 || ids[position]) continue;
+    ids[position] = ++label;
+    queue[0] = position;
+    let left = TILE, top = TILE, right = 0, bottom = 0;
+    let sumX = 0, sumY = 0, end = 1, weight = 0;
+    for (let i = 0; i < end; i++) {
+      const p = queue[i];
+      const x = p % TILE;
+      const y = (p / TILE) | 0;
+      left = Math.min(x, left);
+      top = Math.min(y, top);
+      right = Math.max(x, right);
+      bottom = Math.max(y, bottom);
+      sumX += x * pixels[p];
+      sumY += y * pixels[p];
+      weight += pixels[p];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (x + dx < 0 || x + dx >= TILE || y + dy < 0 || y + dy >= TILE) continue;
+          const q = p + dy * TILE + dx;
+          if (!ids[q] && pixels[q] >= .35) {
+            ids[q] = label;
+            queue[end++] = q;
+          }
+        }
+      }
+    }
+    const w = right - left + 1;
+    const h = bottom - top + 1;
+    if (end >= 3 && left > 0 && top > 0 && right < TILE - 1 && bottom < TILE - 1 && w <= TILE * .56 && h <= TILE * .56) {
+      motifs.push({ label, x: sumX / weight, y: sumY / weight, left, top, w, h, area: end });
+    }
+  }
+
+  // Keep faint edge pixels attached to each component when extracting stamp images.
+  for (const motif of motifs) {
+    const padding = 2;
+    const w = motif.w + 2 * padding;
+    const h = motif.h + 2 * padding;
+    const left = motif.left - padding;
+    const top = motif.top - padding;
+    motif.anchorX = motif.x - left + .5;
+    motif.anchorY = motif.y - top + .5;
+    motif.patch = new Float32Array(w * h);
+    motif.patchW = w;
+    motif.patchH = h;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = left + x;
+        const py = top + y;
+        if (px < 0 || py < 0 || px >= TILE || py >= TILE) continue;
+        const p = py * TILE + px;
+        if (ids[p] === motif.label) {
+          motif.patch[y * w + x] = pixels[p];
+        } else if (!ids[p] && pixels[p] > 0) {
+          let belongs = false;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (px + dx >= 0 && px + dx < TILE && py + dy >= 0 && py + dy < TILE && ids[p + dy * TILE + dx] === motif.label) belongs = true;
+            }
+          }
+          if (belongs) motif.patch[y * w + x] = pixels[p];
+        }
+      }
+    }
+  }
+  return motifs.sort((a, b) => b.area - a.area).slice(0, 100);
+}
+
+function pasteMotif(pixels, motif, cx, cy, rotation = 0, scale = 1) {
+  const c = Math.cos(rotation);
+  const s = Math.sin(rotation);
+  const radius = Math.ceil(Math.hypot(motif.patchW, motif.patchH) * scale);
+  for (let y = Math.floor(cy - radius); y <= cy + radius; y++) {
+    for (let x = Math.floor(cx - radius); x <= cx + radius; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const sourceX = (dx * c + dy * s) / scale + motif.anchorX - .5;
+      const sourceY = (-dx * s + dy * c) / scale + motif.anchorY - .5;
+      const value = sampleImage(motif.patch, motif.patchW, motif.patchH, sourceX, sourceY);
+      const index = mod(y, TILE) * TILE + mod(x, TILE);
+      pixels[index] = Math.max(pixels[index], value);
+    }
+  }
+}
+
+function gridAxis(motifs, axis, inferred, fallbackStep) {
+  let period = inferred || fallbackStep;
+  let phase = 0;
+  let best = -1;
+  for (const candidate of (inferred ? [inferred, inferred / 2] : [fallbackStep])) {
+    if (candidate < 8) continue;
+    let sx = 0;
+    let sy = 0;
+    for (const motif of motifs) {
+      const theta = 2 * Math.PI * motif[axis] / candidate;
+      sx += Math.cos(theta);
+      sy += Math.sin(theta);
+    }
+    const score = Math.hypot(sx, sy) / motifs.length - (candidate === inferred / 2 ? .12 : 0);
+    if (score > best) {
+      period = candidate;
+      phase = Math.atan2(sy, sx) * period / (2 * Math.PI);
+      best = score;
+    }
+  }
+  return (position) => mix(position, phase + Math.round((position - phase) / period) * period, best > .45 ? .9 : .59);
+}
+
+function alignMotifs(motifs, px, py, fallback) {
+  if (motifs.length < 2) return fallback;
+  const step = TILE / clamp(Math.round(Math.sqrt(motifs.length)), 2, 8);
+  const alignX = gridAxis(motifs, "x", px, step);
+  const alignY = gridAxis(motifs, "y", py, step);
+  const result = new Float32Array(TILE * TILE);
+  for (const motif of motifs) pasteMotif(result, motif, alignX(motif.x), alignY(motif.y));
+  return result;
+}
+
+function scatterMotifs(motifs, fallback) {
+  if (!motifs.length) return fallback;
+  const random = rng(51);
+  const result = new Float32Array(TILE * TILE);
+  const placed = [];
+  const spacing = Math.min(TILE * .35, TILE / Math.sqrt(motifs.length) * .66);
+  for (let i = 0; i < motifs.length * 75 && placed.length < motifs.length; i++) {
+    const x = random() * TILE;
+    const y = random() * TILE;
+    if (placed.some((p) => {
+      const dx = Math.abs(p.x - x);
+      const dy = Math.abs(p.y - y);
+      return Math.hypot(Math.min(dx, TILE - dx), Math.min(dy, TILE - dy)) < spacing;
+    })) continue;
+    const motif = motifs[placed.length];
+    pasteMotif(result, motif, x, y, (random() - .5) * .63, .83 + .18 * random());
+    placed.push({ x, y });
+  }
+  return result;
+}
+
+function traceContours(pixels) {
+  const { ctx } = makeCanvas(TILE, TILE, true);
+  const smooth = new Float32Array(pixels.length);
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      let sum = pixels[y * TILE + x] * 4;
+      sum += pixels[y * TILE + mod(x - 1, TILE)] + pixels[y * TILE + mod(x + 1, TILE)];
+      sum += pixels[mod(y - 1, TILE) * TILE + x] + pixels[mod(y + 1, TILE) * TILE + x];
+      smooth[y * TILE + x] = sum / 8;
+    }
+  }
+  const level = .38;
+  const vertex = (x, y) => ({ x: x + .5, y: y + .5, value: smooth[mod(y, TILE) * TILE + mod(x, TILE)] });
+  function triangle(a, b, c) {
+    if (Math.max(a.value, b.value, c.value) < level) return;
+    const vertices = [a, b, c];
+    let started = false;
+    for (let i = 0; i < 3; i++) {
+      const from = vertices[i];
+      const to = vertices[(i + 1) % 3];
+      if (from.value >= level) {
+        if (started) ctx.lineTo(from.x, from.y);
+        else ctx.moveTo(from.x, from.y);
+        started = true;
+      }
+      if ((from.value >= level) !== (to.value >= level)) {
+        const t = (level - from.value) / (to.value - from.value);
+        const x = mix(from.x, to.x, t);
+        const y = mix(from.y, to.y, t);
+        if (started) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+        started = true;
+      }
+    }
+    ctx.closePath();
+  }
+  ctx.beginPath();
+  for (let y = -1; y < TILE; y++) {
+    for (let x = -1; x < TILE; x++) {
+      const a = vertex(x, y), b = vertex(x + 1, y), c = vertex(x + 1, y + 1), d = vertex(x, y + 1);
+      triangle(a, b, c);
+      triangle(a, c, d);
+    }
+  }
+  ctx.fill();
+  const rgba = ctx.getImageData(0, 0, TILE, TILE).data;
+  return Float32Array.from(pixels, (_, index) => rgba[index * 4 + 3] / 255);
+}
+
+function minimumSeam(width, height, error) {
+  let last = new Float32Array(width);
+  let next = new Float32Array(width);
+  const previous = new Int8Array(width * height);
+  for (let x = 0; x < width; x++) last[x] = error(x, 0);
+  for (let y = 1; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let d = 0;
+      if (x > 0 && last[x - 1] < last[x]) d = -1;
+      if (x + 1 < width && last[x + 1] < last[x + d]) d = 1;
+      next[x] = error(x, y) + last[x + d];
+      previous[y * width + x] = d;
+    }
+    [last, next] = [next, last];
+  }
+  let x = 0;
+  for (let i = 1; i < width; i++) {
+    if (last[i] < last[x]) x = i;
+  }
+  const seam = new Int16Array(height);
+  for (let y = height - 1; y >= 0; y--) {
+    seam[y] = x;
+    x += previous[y * width + x];
+  }
+  return seam;
+}
+
+function quiltPatches(pixels) {
+  const step = 24;
+  const overlap = 10;
+  const size = step + overlap;
+  const random = rng(82);
+  const output = new Float32Array(pixels.length);
+  const occupied = new Uint8Array(pixels.length);
+  for (let row = 0; row < TILE / step; row++) {
+    for (let column = 0; column < TILE / step; column++) {
+      const targetX = column * step - overlap / 2;
+      const targetY = row * step - overlap / 2;
+      const position = (x, y) => mod(targetY + y, TILE) * TILE + mod(targetX + x, TILE);
+      let patchX = 0;
+      let patchY = 0;
+      let least = Infinity;
+      for (let candidate = 0; candidate < 32; candidate++) {
+        const x0 = (random() * (TILE - size + 1)) | 0;
+        const y0 = (random() * (TILE - size + 1)) | 0;
+        let error = 0;
+        for (let y = 0; y < size; y += 2) {
+          for (let x = 0; x < size; x += 2) {
+            const p = position(x, y);
+            if (occupied[p]) error += (output[p] - pixels[(y + y0) * TILE + x + x0]) ** 2;
+          }
+        }
+        error += random() * .9;
+        if (error < least) {
+          least = error;
+          patchX = x0;
+          patchY = y0;
+        }
+      }
+      const patch = (x, y) => pixels[(y + patchY) * TILE + x + patchX];
+      const error = (x, y) => (output[position(x, y)] - patch(x, y)) ** 2;
+      const left = column > 0 ? minimumSeam(overlap, size, error) : null;
+      const top = row > 0 ? minimumSeam(overlap, size, (y, x) => error(x, y)) : null;
+      const right = column === TILE / step - 1 ? minimumSeam(overlap, size, (x, y) => error(size - 1 - x, y)) : null;
+      const bottom = row === TILE / step - 1 ? minimumSeam(overlap, size, (y, x) => error(x, size - 1 - y)) : null;
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const p = position(x, y);
+          if (occupied[p] && ((left && x < left[y]) || (top && y < top[x]) ||
+            (right && size - 1 - x < right[y]) || (bottom && size - 1 - y < bottom[x]))) continue;
+          output[p] = patch(x, y);
+          occupied[p] = 1;
+        }
+      }
+    }
+  }
+  return output;
+}
+
+function sharedEdges(base, varied) {
+  const size = TILE * 2;
+  const pixels = new Float32Array(size * size);
+  for (let y = 0, i = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, i++) {
+      const bx = x % TILE;
+      const by = y % TILE;
+      const variant = (x >= TILE ? 1 : 0) + (y >= TILE ? 2 : 0);
+      const interior = smoothstep((Math.min(bx, by, TILE - 1 - bx, TILE - 1 - by) - 9) / 15);
+      const v = variant ? varied[mod(by + variant * 23, TILE) * TILE + mod(bx + variant * 17, TILE)] : base[by * TILE + bx];
+      pixels[i] = mix(base[by * TILE + bx], v, interior);
+    }
+  }
+  return pixels;
+}
+
+function inkImage(pixels, w, h) {
+  const { canvas, ctx } = makeCanvas(w, h);
+  const image = ctx.createImageData(w, h);
+  for (let i = 0, j = 0; i < pixels.length; i++, j += 4) {
+    image.data[j] = INK[0];
+    image.data[j + 1] = INK[1];
+    image.data[j + 2] = INK[2];
+    image.data[j + 3] = pixels[i] * 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function materialsFromSwatch() {
+  const ink = recoverInk();
+  const crop = readCrop(ink, frame);
+  const wrap = readCrop(ink, frame, true);
+  const softened = softenForCorrelation(crop);
+  const px = estimatePeriod(softened, true) || estimatePeriod(crop, true);
+  const py = estimatePeriod(softened, false) || estimatePeriod(crop, false);
+  const motifs = findMotifs(crop);
+  const estimated = {
+    x: frame.x + chooseRepeatStart(crop, px, true) * frame.w / TILE,
+    y: frame.y + chooseRepeatStart(crop, py, false) * frame.h / TILE,
+    w: frame.w * (px || TILE) / TILE,
+    h: frame.h * (py || TILE) / TILE,
+  };
+  const quilt = quiltPatches(wrap);
+  const fields = {
+    crop, wrap, quilt,
+    infer: px || py ? readCrop(ink, estimated, true) : wrap,
+    align: alignMotifs(motifs, px, py, wrap),
+    contour: traceContours(wrap),
+    scatter: scatterMotifs(motifs, wrap),
+    shared: sharedEdges(wrap, quilt),
+  };
+  const aspect = frame.w / frame.h;
+  const tiles = {};
+  for (const [key] of tileDefinitions) {
+    const size = key === "shared" ? TILE * 2 : TILE;
+    tiles[key] = {
+      pixels: fields[key], size, repeats: size / TILE,
+      aspect: key === "infer" ? estimated.w / estimated.h : aspect,
+      image: inkImage(fields[key], size, size),
+    };
+  }
+  let total = 0;
+  for (const value of crop) total += value;
+  return { tiles, motifs, estimated, px, py, empty: total < .25, ink, extracted: null };
+}
+
+function drawTilePreviews() {
+  if (!materials) return;
+  const seams = $("seams").checked;
+  for (const [key] of tileDefinitions) {
+    const canvas = tileElements.get(key).canvas;
+    const ctx = canvas.getContext("2d");
+    const { width, height } = canvas;
+    const material = materials.tiles[key];
+    const tw = Math.min(width / 3, height * material.aspect / 3);
+    const th = tw / material.aspect;
+    const x0 = (width - 3 * tw) / 2;
+    const y0 = (height - 3 * th) / 2;
+    ctx.fillStyle = BOARD_PAPER;
+    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, 3 * tw, 3 * th);
+    ctx.clip();
+    for (let y = 0; y < 3; y += material.repeats) {
+      for (let x = 0; x < 3; x += material.repeats) {
+        ctx.drawImage(material.image, x0 + x * tw, y0 + y * th, tw * material.repeats, th * material.repeats);
+      }
+    }
+    ctx.restore();
+    if (seams) {
+      ctx.strokeStyle = "#aa705ebc";
+      ctx.lineWidth = .9;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      for (let k = 0; k <= 3; k++) {
+        ctx.moveTo(x0 + k * tw, y0);
+        ctx.lineTo(x0 + k * tw, y0 + th * 3);
+        ctx.moveTo(x0, y0 + k * th);
+        ctx.lineTo(x0 + tw * 3, y0 + k * th);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    tileElements.get(key).button.setAttribute("aria-pressed", String(key === selectedTile));
+  }
+  const label = tileDefinitions.find(([id]) => id === selectedTile)[1];
+  $("material-status").textContent = label;
+  const fallback = selectedTile === "infer" && !materials.px && !materials.py ? "No clear repeat found. Showing Wrap repair." :
+    selectedTile === "align" && materials.motifs.length < 2 ? "At least two complete motifs are needed. Showing Wrap repair." :
+    selectedTile === "scatter" && !materials.motifs.length ? "No isolated motifs found. Showing Wrap repair." : "";
+  if (materials.empty) $("tile-status").textContent = "Draw or move some ink into the sampling frame to make a tile.";
+  else if (fallback) $("tile-status").textContent = fallback;
+  else if (selectedTile === "infer") {
+    const axes = materials.px && materials.py ? "both axes" : materials.px ? "the horizontal axis" : "the vertical axis";
+    $("tile-status").textContent = `Repeat found on ${axes} · ${Math.round(materials.estimated.w)} × ${Math.round(materials.estimated.h)} source px.`;
+  } else {
+    $("tile-status").textContent = `${tileDefinitions.find(([id]) => id === selectedTile)[2]} Choose any tile to use it below.`;
+  }
+}
+
+function sampleTile(tile, u, v) {
+  const n = tile.size;
+  const x = (u / tile.repeats - Math.floor(u / tile.repeats)) * n - .5;
+  const y = (v / tile.repeats - Math.floor(v / tile.repeats)) * n - .5;
+  const left = Math.floor(x);
+  const top = Math.floor(y);
+  const x0 = left < 0 ? n - 1 : left;
+  const y0 = top < 0 ? n - 1 : top;
+  const x1 = x0 + 1 === n ? 0 : x0 + 1;
+  const y1 = y0 + 1 === n ? 0 : y0 + 1;
+  const p = tile.pixels;
+  return mix(mix(p[y0 * n + x0], p[y0 * n + x1], x - left), mix(p[y1 * n + x0], p[y1 * n + x1], x - left), y - top);
+}
+
+function resamplePath(points, step) {
+  const sampled = [{ ...points[0] }];
+  let remaining = step;
+  for (let i = 1; i < points.length; i++) {
+    let a = points[i - 1];
+    const b = points[i];
+    let length = Math.hypot(b.x - a.x, b.y - a.y);
+    while (length >= remaining) {
+      const t = remaining / length;
+      a = { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), pressure: mix(a.pressure, b.pressure, t) };
+      sampled.push(a);
+      length -= remaining;
+      remaining = step;
+    }
+    remaining -= length;
+  }
+  const last = points[points.length - 1];
+  if (Math.hypot(last.x - sampled.at(-1).x, last.y - sampled.at(-1).y) > .12) sampled.push({ ...last });
+  return sampled;
+}
+
+function pathGeometry(stroke, width) {
+  const sampled = resamplePath(stroke.points, 5);
+  const first = sampled[0];
+  const end = sampled.at(-1);
+  const closed = stroke !== activeStroke && sampled.length > 12 && Math.hypot(first.x - end.x, first.y - end.y) < Math.max(8, width * .14);
+  if (closed) {
+    first.x = end.x = (first.x + end.x) / 2;
+    first.y = end.y = (first.y + end.y) / 2;
+    first.pressure = end.pressure = (first.pressure + end.pressure) / 2;
+  }
+  const points = sampled.map((p, i) => {
+    if (!closed && (i === 0 || i === sampled.length - 1)) return p;
+    const a = i ? sampled[i - 1] : sampled.at(-2);
+    const b = i === sampled.length - 1 ? sampled[1] : sampled[i + 1];
+    return { x: .64 * p.x + .18 * (a.x + b.x), y: .64 * p.y + .18 * (a.y + b.y), pressure: p.pressure };
+  });
+  let length = 0;
+  const segments = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < .001) continue;
+    segments.push({ a, b, dx, dy, len, start: length });
+    length += len;
+  }
+  if (!segments.length) segments.push({ a: first, b: first, dx: 0, dy: 0, len: 0, start: 0 });
+  return { points, segments, length, closed };
+}
+
+function projectStroke(stroke, width) {
+  const geometry = pathGeometry(stroke, width);
+  const { points, segments } = geometry;
+  let x0 = WIDTH, y0 = HEIGHT, x1 = 0, y1 = 0;
+  for (const p of points) {
+    const radius = width * p.pressure / 2 + 2;
+    x0 = Math.min(x0, clamp(Math.floor(p.x - radius), 0, WIDTH));
+    y0 = Math.min(y0, clamp(Math.floor(p.y - radius), 0, HEIGHT));
+    x1 = Math.max(x1, clamp(Math.ceil(p.x + radius), 0, WIDTH));
+    y1 = Math.max(y1, clamp(Math.ceil(p.y + radius), 0, HEIGHT));
+  }
+  const w = Math.max(0, x1 - x0);
+  const h = Math.max(0, y1 - y0);
+  const mask = new Float32Array(w * h);
+  const distances = new Float32Array(w * h).fill(Infinity);
+  const lengths = new Float32Array(w * h);
+  const sides = new Float32Array(w * h);
+  const radii = new Float32Array(w * h);
+  // Coverage comes from the union of round segments. The nearest segment supplies ribbon coordinates.
+  for (const { a, b, dx, dy, len, start } of segments) {
+    const radius = width * Math.max(a.pressure, b.pressure) / 2 + 2;
+    const left = Math.max(x0, Math.floor(Math.min(a.x, b.x) - radius));
+    const top = Math.max(y0, Math.floor(Math.min(a.y, b.y) - radius));
+    const right = Math.min(x1, Math.ceil(Math.max(a.x, b.x) + radius));
+    const bottom = Math.min(y1, Math.ceil(Math.max(a.y, b.y) + radius));
+    const inverse = len ? 1 / (len * len) : 0;
+    for (let y = top; y < bottom; y++) {
+      const ay = y + .5 - a.y;
+      for (let x = left, i = (y - y0) * w + left - x0; x < right; x++, i++) {
+        const ax = x + .5 - a.x;
+        const t = clamp((ax * dx + ay * dy) * inverse);
+        const rx = ax - dx * t;
+        const ry = ay - dy * t;
+        const d2 = rx * rx + ry * ry;
+        const r = width * mix(a.pressure, b.pressure, t) / 2;
+        if (d2 >= (r + .7) ** 2) continue;
+        mask[i] = Math.max(mask[i], clamp(r + .58 - Math.sqrt(d2)));
+        if (d2 <= distances[i]) {
+          distances[i] = d2;
+          lengths[i] = start + t * len + (len ? (rx * dx + ry * dy) / len : rx);
+          sides[i] = len ? (dx * ry - dy * rx) / len : ry;
+          radii[i] = r;
+        }
+      }
+    }
+  }
+  return { ...geometry, x: x0, y: y0, w, h, mask, lengths, sides, radii, color: PALETTE[stroke.color] };
+}
+
+function coverageAt(map, x, y) {
+  if (x < map.x || y < map.y || x >= map.x + map.w || y >= map.y + map.h) return 0;
+  return map.mask[(y - map.y) * map.w + x - map.x];
+}
+
+function walkFootprint(map, visitor) {
+  for (let row = 0, i = 0; row < map.h; row++) {
+    for (let x = map.x, world = (map.y + row) * WIDTH + map.x; x < map.x + map.w; x++, i++, world++) {
+      if (map.mask[i]) visitor(i, world, x, map.y + row);
+    }
+  }
+}
+
+function ribbonPeriod(map, repeat, variants) {
+  return map.closed ? map.length / (variants * Math.max(1, Math.round(map.length / (repeat * variants)))) : repeat;
+}
+
+function rasterLayer(w, h, render) {
+  if (!w || !h) return null;
+  const { canvas, ctx } = makeCanvas(w, h);
+  const image = ctx.createImageData(w, h);
+  render(image.data);
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function setPixel(data, index, color, alpha) {
+  const i = index * 4;
+  data[i] = color[0];
+  data[i + 1] = color[1];
+  data[i + 2] = color[2];
+  data[i + 3] = alpha * 255;
+}
+
+function createRibbonLayers(map, tile, repeat) {
+  if (!map.w || !map.h) return {};
+  const period = ribbonPeriod(map, repeat, tile.repeats);
+  const hatchPeriod = ribbonPeriod(map, repeat / 1.16, tile.repeats);
+  const images = {
+    ribbon: makeCanvas(map.w, map.h),
+    weave: makeCanvas(map.w, map.h),
+    hatch: makeCanvas(map.w, map.h),
+  };
+  const layers = Object.fromEntries(Object.entries(images).map(([key, { ctx }]) => [key, ctx.createImageData(map.w, map.h)]));
+  const paperTint = PAPER_RGB.map((channel, i) => mix(channel, map.color[i], .11));
+  const wovenColor = [0, 0, 0];
+  walkFootprint(map, (i) => {
+    const s = (map.lengths[i] + period * .17) / period;
+    const side = map.sides[i];
+    const v = clamp(.5 + .5 * side / map.radii[i]);
+    const ink = sampleTile(tile, s, v);
+    const alpha = map.mask[i];
+    setPixel(layers.ribbon.data, i, map.color, ink * alpha);
+    const hatch = sampleTile(tile, map.lengths[i] / hatchPeriod + .2, .5 + side / (repeat / tile.aspect * .48));
+    setPixel(layers.hatch.data, i, map.color, hatch * alpha * .73);
+    for (let c = 0; c < 3; c++) wovenColor[c] = mix(paperTint[c], map.color[c], ink);
+    setPixel(layers.weave.data, i, wovenColor, alpha);
+  });
+  for (const [key, { ctx }] of Object.entries(images)) ctx.putImageData(layers[key], 0, 0);
+  return {
+    ribbon: images.ribbon.canvas,
+    weave: images.weave.canvas,
+    weaveData: layers.weave.data,
+    hatch: images.hatch.canvas,
+  };
+}
+
+function readMotifCanvas(motif, color) {
+  return rasterLayer(motif.patchW, motif.patchH, (pixels) => {
+    for (let i = 0; i < motif.patch.length; i++) setPixel(pixels, i, color, motif.patch[i]);
+  });
+}
+
+function drawMotif(ctx, canvas, motif, x, y, angle, extent, aspect) {
+  const scale = extent / Math.max(motif.patchW, motif.patchH / aspect);
+  const sx = scale;
+  const sy = scale / aspect;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.drawImage(canvas, -motif.anchorX * sx, -motif.anchorY * sy, motif.patchW * sx, motif.patchH * sy);
+  ctx.restore();
+}
+
+function makeStampSet(tile, color) {
+  if (!tile.stampSets) {
+    const patch = new Float32Array(TILE * TILE);
+    for (let y = 0; y < TILE; y++) patch.set(tile.pixels.subarray(y * tile.size, y * tile.size + TILE), y * TILE);
+    const motifs = findMotifs(patch).slice(0, 16);
+    tile.stamps = motifs.length ? motifs : [{ patchW: TILE, patchH: TILE, anchorX: TILE / 2, anchorY: TILE / 2, patch }];
+    tile.stampSets = new Map();
+  }
+  if (!tile.stampSets.has(color)) {
+    tile.stampSets.set(color, { motifs: tile.stamps, images: tile.stamps.map((motif) => readMotifCanvas(motif, color)), aspect: tile.aspect });
+  }
+  return tile.stampSets.get(color);
+}
+
+function stampPath(ctx, map, stamps, repeat, width) {
+  const spacing = Math.max(10, Math.min(repeat * .53, width * .94));
+  const count = map.closed ? Math.max(1, Math.round(map.length / spacing)) : Math.max(1, Math.floor(map.length / spacing + .7));
+  const step = map.closed ? map.length / count : spacing;
+  const start = map.closed ? step * .5 : Math.max(0, (map.length - (count - 1) * step) * .5);
+  let segment = 0;
+  for (let i = 0; i < count; i++) {
+    const distance = start + i * step;
+    while (segment + 1 < map.segments.length && map.segments[segment].start + map.segments[segment].len < distance) segment++;
+    const { a, b, dx, dy, len, start: at } = map.segments[segment];
+    const t = len ? clamp((distance - at) / len) : 0;
+    const index = i % stamps.motifs.length;
+    const extent = Math.min(repeat * .6, width * .89 * mix(a.pressure, b.pressure, t));
+    drawMotif(ctx, stamps.images[index], stamps.motifs[index], mix(a.x, b.x, t), mix(a.y, b.y, t), Math.atan2(dy, dx), extent, stamps.aspect);
+  }
+}
+
+function repeatThrough(ctx, mask, tile, repeat, color, grain = false) {
+  const yPeriod = repeat / tile.aspect;
+  const canvas = rasterLayer(WIDTH, HEIGHT, (data) => {
+    for (let y = 0, i = 0; y < HEIGHT; y++) {
+      for (let x = 0; x < WIDTH; x++, i++) {
+        if (!mask[i]) continue;
+        const ink = sampleTile(tile, (x + .5) / repeat, (y + .5) / yPeriod);
+        let alpha = ink;
+        if (grain) {
+          const hash = Math.imul(x ^ 3917, 374761393) ^ Math.imul(y ^ 9581, 668265263);
+          const mottling = ((hash ^ (hash >>> 13)) >>> 0) % 256 / 255;
+          alpha = (ink * .42 + .08) * (.55 + .45 * mottling);
+        }
+        setPixel(data, i, color, alpha * mask[i]);
+      }
+    }
+  });
+  ctx.drawImage(canvas, 0, 0);
+}
+
+function crossingsFor(maps) {
+  const crossings = [];
+  for (let i = 0; i < maps.length; i++) {
+    const first = maps[i];
+    for (let j = i + 1; j < maps.length; j++) {
+      const second = maps[j];
+      if (first.x > second.x + second.w || second.x > first.x + first.w ||
+          first.y > second.y + second.h || second.y > first.y + first.h) continue;
+      const pair = [];
+      for (const a of first.segments) {
+        if (!a.len) continue;
+        for (const b of second.segments) {
+          if (!b.len) continue;
+          const cross = a.dx * b.dy - a.dy * b.dx;
+          if (Math.abs(cross) < a.len * b.len * .31) continue;
+          const dx = b.a.x - a.a.x;
+          const dy = b.a.y - a.a.y;
+          const t = (dx * b.dy - dy * b.dx) / cross;
+          const u = (dx * a.dy - dy * a.dx) / cross;
+          if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          const x = a.a.x + a.dx * t;
+          const y = a.a.y + a.dy * t;
+          if (pair.some((p) => Math.hypot(p.x - x, p.y - y) < 10)) continue;
+          pair.push({ x, y, i, j, onI: a.start + a.len * t, onJ: b.start + b.len * u, sine: Math.abs(cross) / (a.len * b.len) });
+        }
+      }
+      crossings.push(...pair);
+    }
+  }
+  return crossings;
+}
+
+function drawWeave(ctx, maps, layers, width) {
+  for (let i = 0; i < maps.length; i++) {
+    if (layers[i].weave) ctx.drawImage(layers[i].weave, maps[i].x, maps[i].y);
+  }
+
+  const crossings = crossingsFor(maps);
+  // Each crossing has two possible orders. Consecutive crossings constrain their relative parity.
+  const edges = crossings.map(() => []);
+  for (let index = 0; index < maps.length; index++) {
+    const onStroke = crossings.map((crossing, id) => ({ crossing, id }))
+      .filter(({ crossing }) => crossing.i === index || crossing.j === index)
+      .sort((a, b) => (a.crossing.i === index ? a.crossing.onI : a.crossing.onJ) - (b.crossing.i === index ? b.crossing.onI : b.crossing.onJ));
+    const addEdge = (a, b) => {
+      if (!a || !b) return;
+      const flip = a.crossing.i === index ? b.crossing.i === index : b.crossing.i !== index;
+      edges[a.id].push({ other: b.id, flip });
+      edges[b.id].push({ other: a.id, flip });
+    };
+    for (let n = 1; n < onStroke.length; n++) addEdge(onStroke[n - 1], onStroke[n]);
+    if (maps[index].closed && onStroke.length) addEdge(onStroke.at(-1), onStroke[0]);
+  }
+  const priorWins = new Int8Array(crossings.length).fill(-1);
+  for (let i = 0; i < crossings.length; i++) {
+    if (priorWins[i] !== -1) continue;
+    priorWins[i] = 1;
+    const queue = [i];
+    let conflict = false;
+    for (let n = 0; n < queue.length; n++) {
+      for (const { other, flip } of edges[queue[n]]) {
+        const choice = priorWins[queue[n]] ^ Number(flip);
+        if (priorWins[other] === -1) {
+          priorWins[other] = choice;
+          queue.push(other);
+        } else if (priorWins[other] !== choice) conflict = true;
+      }
+    }
+    if (conflict) for (const id of queue) priorWins[id] = 0;
+  }
+
+  for (let index = 0; index < crossings.length; index++) {
+    if (priorWins[index] === 0) continue;
+    const { i, j, x, y, sine } = crossings[index];
+    const upper = maps[i];
+    const under = maps[j];
+    if (!layers[i].weaveData) continue;
+    const radius = Math.min(width * 2, (width * .9) / sine);
+    const left = Math.max(upper.x, under.x - 2, Math.floor(x - radius));
+    const top = Math.max(upper.y, under.y - 2, Math.floor(y - radius));
+    const right = Math.min(upper.x + upper.w, under.x + under.w + 2, Math.ceil(x + radius));
+    const bottom = Math.min(upper.y + upper.h, under.y + under.h + 2, Math.ceil(y + radius));
+    const w = right - left;
+    const h = bottom - top;
+    if (w <= 0 || h <= 0) continue;
+    const result = rasterLayer(w, h, (data) => {
+      const pixels = layers[i].weaveData;
+      for (let py = top, k = 0; py < bottom; py++) {
+        for (let px = left; px < right; px++, k += 4) {
+          const candidate = (py - upper.y) * upper.w + px - upper.x;
+          const distance = Math.hypot(px + .5 - x, py + .5 - y);
+          const overlap = coverageAt(under, px, py);
+          if (!overlap || distance >= radius) continue;
+          const p = candidate * 4;
+          data[k] = pixels[p];
+          data[k + 1] = pixels[p + 1];
+          data[k + 2] = pixels[p + 2];
+          data[k + 3] = pixels[p + 3] * overlap * clamp((radius - distance) / 6);
+        }
+      }
+    });
+    ctx.drawImage(result, left, top);
+  }
+}
+
+function drawInterlock(ctx, union, stamps, repeat, width) {
+  const random = rng(617761);
+  const spacing = Math.max(15, Math.min(repeat * .61, width * .93));
+  const field = [];
+  const extent = Math.min(spacing * .87, width * .76);
+  for (let y = -spacing; y < HEIGHT + spacing; y += spacing) {
+    for (let x = -spacing; x < WIDTH + spacing; x += spacing) {
+      const px = x + random() * spacing;
+      const py = y + random() * spacing;
+      const rotation = (random() - .5) * .9;
+      const index = (random() * stamps.motifs.length) | 0;
+      if (field.some((p) => Math.hypot(p.x - px, p.y - py) < spacing * .68)) continue;
+      field.push({ x: px, y: py });
+      if (px < 0 || py < 0 || px >= WIDTH || py >= HEIGHT || union[(py | 0) * WIDTH + (px | 0)] < .5) continue;
+      drawMotif(ctx, stamps.images[index], stamps.motifs[index], px, py, rotation, extent, stamps.aspect);
+    }
+  }
+}
+
+function stitchStrokes(ctx, maps, tile, repeat) {
+  const coverage = new Float32Array(WIDTH * HEIGHT);
+  const ink = new Float32Array(coverage.length);
+  for (const map of maps) {
+    if (!map.w || !map.h) continue;
+    const repeatLength = ribbonPeriod(map, repeat, tile.repeats);
+    const sample = (i, phase) => sampleTile(tile, map.lengths[i] / repeatLength + phase, .5 + .5 * clamp(map.sides[i] / map.radii[i], -1, 1));
+    let x0 = WIDTH, y0 = HEIGHT, x1 = -1, y1 = -1;
+    walkFootprint(map, (_, world, x, y) => {
+      if (!coverage[world]) return;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    });
+    let phase = 0;
+    let cut = null;
+    const vertical = y1 - y0 >= x1 - x0;
+    if (x1 >= x0 && y1 >= y0) {
+      let least = Infinity;
+      for (let candidate = 0; candidate < 6; candidate++) {
+        const offset = candidate / 6;
+        let error = 0;
+        for (let y = y0; y <= y1; y += 3) {
+          for (let x = x0; x <= x1; x += 3) {
+            const world = y * WIDTH + x;
+            const local = (y - map.y) * map.w + x - map.x;
+            if (coverage[world] > .5 && map.mask[local] > .5) error += (ink[world] - sample(local, offset)) ** 2;
+          }
+        }
+        if (error < least) {
+          least = error;
+          phase = offset;
+        }
+      }
+      const breadth = vertical ? x1 - x0 + 1 : y1 - y0 + 1;
+      const length = vertical ? y1 - y0 + 1 : x1 - x0 + 1;
+      cut = minimumSeam(breadth, length, (a, b) => {
+        const x = x0 + (vertical ? a : b);
+        const y = y0 + (vertical ? b : a);
+        const world = y * WIDTH + x;
+        const local = (y - map.y) * map.w + x - map.x;
+        const interiorBias = .12 * Math.abs(a / Math.max(1, breadth - 1) - .5);
+        if (!coverage[world] || !map.mask[local]) return 2 + interiorBias;
+        return (ink[world] - sample(local, phase)) ** 2 + interiorBias;
+      });
+    }
+    walkFootprint(map, (i, world, x, y) => {
+      const value = sample(i, phase);
+      if (!coverage[world] || !cut) {
+        ink[world] = value;
+      } else {
+        const position = vertical ? x - x0 : y - y0;
+        const row = vertical ? y - y0 : x - x0;
+        const t = clamp(.5 + (position - cut[row]) * .35);
+        ink[world] = mix(ink[world], value, t);
+      }
+      coverage[world] = Math.max(coverage[world], map.mask[i]);
+    });
+  }
+  ctx.drawImage(rasterLayer(WIDTH, HEIGHT, (data) => {
+    for (let i = 0; i < coverage.length; i++) {
+      if (coverage[i]) setPixel(data, i, INK, coverage[i] * ink[i]);
+    }
+  }), 0, 0);
+}
+
+let layerCache = new WeakMap();
+let lastStyle = {};
+
+function drawStudies() {
+  const repeat = Number($("repeat").value);
+  const width = Number($("brush").value);
+  const opacity = Number($("opacity").value) / 100;
+  const tile = materials.tiles[selectedTile];
+  if (width !== cachedWidth) {
+    projected = new WeakMap();
+    cachedWidth = width;
+  }
+  if (tile !== lastStyle.tile || repeat !== lastStyle.repeat || width !== lastStyle.width) {
+    layerCache = new WeakMap();
+    lastStyle = { tile, repeat, width };
+  }
+
+  const contexts = {};
+  for (const [key, canvas] of [["board", board], ...studyElements]) {
+    const ctx = canvas.getContext("2d");
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = BOARD_PAPER;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    contexts[key] = ctx;
+  }
+  const marks = activeStroke ? [...strokes, activeStroke] : strokes;
+  $("stroke-count").textContent = `${marks.length} ${marks.length === 1 ? "stroke" : "strokes"}`;
+  $("stroke-undo").disabled = strokes.length === 0;
+  $("stroke-clear").disabled = marks.length === 0;
+  $("canvas-hint").textContent = materials.empty && marks.length ? "Add ink inside the swatch frame to reveal these paths." : "Paint here or in any stroke preview.";
+  if (!marks.length) return;
+
+  const maps = marks.map((stroke) => {
+    let map = projected.get(stroke);
+    if (!map) {
+      map = projectStroke(stroke, width);
+      if (stroke !== activeStroke) projected.set(stroke, map);
+    }
+    return map;
+  });
+  const union = new Float32Array(WIDTH * HEIGHT);
+  for (const map of maps) {
+    walkFootprint(map, (i, world) => { union[world] = Math.max(union[world], map.mask[i]); });
+  }
+  if (materials.empty) {
+    const ctx = contexts.board;
+    ctx.fillStyle = BOARD_PAPER;
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = "#a2443190";
+    ctx.lineWidth = 1.7;
+    for (const map of maps) {
+      ctx.beginPath();
+      for (const point of map.points) ctx.lineTo(point.x, point.y);
+      if (map.points.length === 1) ctx.arc(map.points[0].x, map.points[0].y, 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    return;
+  }
+
+  repeatThrough(contexts.merge, union, tile, repeat, INK);
+  contexts.board.drawImage(studyElements.get("merge"), 0, 0);
+  repeatThrough(contexts.hybrid, union, tile, Math.max(11, repeat * .37), INK, true);
+
+  const layers = maps.map((map, i) => {
+    let layer = layerCache.get(map);
+    if (!layer) {
+      layer = createRibbonLayers(map, tile, repeat);
+      if (marks[i] !== activeStroke) layerCache.set(map, layer);
+    }
+    if (layer.ribbon) {
+      for (const [name, opacityFactor, operation, canvas] of [
+        ["ribbon", 1, "source-over", layer.ribbon],
+        ["glaze", opacity, "source-over", layer.ribbon],
+        ["multiply", opacity, "multiply", layer.ribbon],
+        ["crosshatch", 1, "source-over", layer.hatch],
+      ]) {
+        const ctx = contexts[name];
+        ctx.globalAlpha = opacityFactor;
+        ctx.globalCompositeOperation = operation;
+        ctx.drawImage(canvas, map.x, map.y);
+      }
+      const stamps = makeStampSet(tile, map.color);
+      stampPath(contexts.stamp, map, stamps, repeat, width);
+      stampPath(contexts.hybrid, map, stamps, repeat, width);
+    }
+    return layer;
+  });
+  drawWeave(contexts.weave, maps, layers, width);
+  drawInterlock(contexts.interlock, union, makeStampSet(tile, INK), repeat, width);
+  stitchStrokes(contexts.stitch, maps, tile, repeat);
+}
+
+function update() {
+  frameRequest = 0;
+  if (swatchDirty) {
+    swatchDirty = false;
+    materials = materialsFromSwatch();
+    if (showExtracted) materials.extracted = inkImage(materials.ink, SOURCE_W, SOURCE_H);
+    renderSwatch();
+    drawTilePreviews();
+  }
+  if (canvasDirty) {
+    canvasDirty = false;
+    drawStudies();
+  }
+  $("swatch-undo").disabled = undoSwatches.length === 0;
+}
+
+function marker(cursor, canvas, event) {
+  const bounds = canvas.getBoundingClientRect();
+  const diameter = Number($("brush").value);
+  cursor.style.width = `${diameter * bounds.width / WIDTH}px`;
+  cursor.style.height = `${diameter * bounds.height / HEIGHT}px`;
+  cursor.style.left = `${event.clientX - bounds.left}px`;
+  cursor.style.top = `${event.clientY - bounds.top}px`;
+  cursor.classList.toggle("show", event.pointerType !== "touch" &&
+    event.clientX >= bounds.left && event.clientX <= bounds.right &&
+    event.clientY >= bounds.top && event.clientY <= bounds.bottom);
+}
+
+function bindDrawing(canvas) {
+  const cursor = document.createElement("span");
+  cursor.className = "brush-cursor";
+  cursor.setAttribute("aria-hidden", "true");
+  canvas.parentElement.append(cursor);
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || activeStroke) return;
+    lastSurface = "canvas";
+    activeStroke = { pointer: event.pointerId, canvas, points: [coordinate(event, canvas)], color: strokes.length % PALETTE.length };
+    canvas.setPointerCapture(event.pointerId);
+    marker(cursor, canvas, event);
+    setDirty();
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    marker(cursor, canvas, event);
+    penCursor = { cursor, canvas, event };
+    if (activeStroke?.pointer !== event.pointerId || activeStroke.canvas !== canvas) return;
+    addStrokeSamples(event, canvas);
+    setDirty();
+  });
+  canvas.addEventListener("pointerleave", () => {
+    cursor.classList.remove("show");
+    if (penCursor?.canvas === canvas) penCursor = null;
+  });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    canvas.addEventListener(name, (event) => {
+      if (activeStroke?.pointer !== event.pointerId || activeStroke.canvas !== canvas) return;
+      if (name === "pointerup") addStrokeSamples(event, canvas);
+      const { points, color } = activeStroke;
+      strokes.push({ points, color });
+      activeStroke = null;
+      setDirty();
+    });
+  }
+}
+
+function addStrokeSamples(event, canvas) {
+  const samples = event.getCoalescedEvents?.() || [];
+  for (const sample of samples.length ? samples : [event]) {
+    const p = coordinate(sample, canvas);
+    p.x = clamp(p.x, -90, WIDTH + 90);
+    p.y = clamp(p.y, -90, HEIGHT + 90);
+    const points = activeStroke.points;
+    const previous = points.at(-1);
+    if (Math.hypot(previous.x - p.x, previous.y - p.y) >= .8) points.push(p);
+  }
+}
+
+function createUI() {
+  for (const [key, label, detail] of tileDefinitions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tile";
+    button.title = detail;
+    const canvas = makeCanvas(270, 148).canvas;
+    canvas.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    text.textContent = label;
+    button.append(canvas, text);
+    $("tiles").append(button);
+    tileElements.set(key, { button, canvas });
+    button.addEventListener("click", () => {
+      selectedTile = key;
+      drawTilePreviews();
+      setDirty();
+    });
+  }
+
+  for (const [key, label, detail] of studyDefinitions) {
+    const figure = document.createElement("figure");
+    const wrapper = document.createElement("div");
+    wrapper.className = "canvas-wrap";
+    const canvas = makeCanvas(WIDTH, HEIGHT).canvas;
+    canvas.dataset.draw = "";
+    canvas.setAttribute("aria-label", `${label} preview. Draw here to add strokes to all previews.`);
+    const caption = document.createElement("figcaption");
+    const heading = document.createElement("h3");
+    const text = document.createElement("p");
+    heading.textContent = label;
+    text.textContent = detail;
+    caption.append(heading, text);
+    wrapper.append(canvas);
+    figure.append(wrapper, caption);
+    $("comparison").append(figure);
+    studyElements.set(key, canvas);
+    bindDrawing(canvas);
+  }
+  bindDrawing(board);
+}
+
+function leaf(ctx, x, y, scale, angle, seed) {
+  const random = rng(seed);
+  const wobble = random() * 3 - 1.5;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(scale, scale);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#202d26";
+  ctx.lineWidth = 2.9 + random() * .6;
+  ctx.beginPath();
+  ctx.moveTo(-14, 11);
+  ctx.bezierCurveTo(-15, -1, -1, -15, 15, -12 + wobble);
+  ctx.bezierCurveTo(13, -1, 7, 11, -14, 11);
+  ctx.moveTo(-19, 15);
+  ctx.quadraticCurveTo(-3, 6, 9, -7);
+  ctx.moveTo(-3, 4);
+  ctx.quadraticCurveTo(-8, 0, -7, -3);
+  ctx.moveTo(1, 1);
+  ctx.quadraticCurveTo(5, 4, 8, 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function presetInk(name) {
+  const ctx = source.ctx;
+  setPresetName(name);
+  ctx.clearRect(0, 0, SOURCE_W, SOURCE_H);
+  frame = { ...DEFAULT_FRAME };
+  if (name === "leaves") {
+    const random = rng(641);
+    for (let row = 0; row < 4; row++) {
+      for (let column = -1; column < 5; column++) {
+        const x = 95 + column * 62 + (row % 2) * 28 + 16 * (random() - .5);
+        const y = 67 + row * 50 + 13 * (random() - .5);
+        leaf(ctx, x, y, .81 + random() * .29, .18 + .57 * (random() - .5), row * 60 + column);
+      }
+    }
+  }
+  if (name === "waves") {
+    const random = rng(4335);
+    ctx.strokeStyle = "#20322c";
+    ctx.lineCap = "round";
+    for (let row = -1; row < 7; row++) {
+      ctx.lineWidth = row % 2 === 0 ? 4 : 2;
+      ctx.beginPath();
+      for (let x = 12; x <= 408; x += 3) {
+        const y = 61 + row * 35 + 13 * Math.sin(x / 16 + row * .78) + 3 * Math.cos(x / 8 + row * .48) + .8 * (random() - .5);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+  if (name === "grain") {
+    const random = rng(1771);
+    for (let i = 0; i < 2300; i++) {
+      const x = random() * SOURCE_W;
+      const y = random() * SOURCE_H;
+      const band = .53 + .29 * Math.sin(y / 11 + x / 55) + .18 * Math.cos(x / 13 - y / 18);
+      if (random() > band) continue;
+      ctx.fillStyle = `rgba(26, 36, 31, ${.16 + random() * .82})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, .6 + random() * 4.4, .4 + random() * 1.6, -.27, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  swatchMode("ink");
+  setDirty(true);
+}
+
+function demonstration() {
+  const paths = [
+    (t) => ({ x: 63 + 579 * t, y: 181 - 64 * Math.sin(2 * Math.PI * t + .22) + 13 * t, pressure: .88 + .17 * Math.sin(Math.PI * t) }),
+    (t) => ({ x: 74 + 570 * t, y: 119 + 71 * Math.sin(2 * Math.PI * t - .06) + 54 * t, pressure: .83 + .2 * Math.sin(Math.PI * t) }),
+    (t) => ({ x: 223 + 276 * t, y: 251 - 172 * t + 16 * Math.sin(Math.PI * 2 * t), pressure: .68 + .18 * Math.sin(Math.PI * t) }),
+  ];
+  strokes.splice(0, strokes.length, ...paths.map((path, color) => ({
+    points: Array.from({ length: 101 }, (_, i) => {
+      const p = path(i / 100);
+      return { x: p.x * WIDTH / 720, y: p.y * HEIGHT / 320, pressure: p.pressure };
+    }), color,
+  })));
+  setDirty();
+}
+
+const photoCanvas = $("photoPreview");
+const photoDialog = $("photo-dialog");
+
+function photoCornersReset() {
+  if (!photo) return;
+  const { x, y, w, h } = photo.fit;
+  const pad = Math.min(7, w * .04, h * .04);
+  photo.corners = [
+    { x: x + pad, y: y + pad },
+    { x: x + w - pad, y: y + pad },
+    { x: x + w - pad, y: y + h - pad },
+    { x: x + pad, y: y + h - pad },
+  ];
+  $("photo-status").textContent = "";
+  drawPhoto();
+}
+
+function traceQuad(ctx, points) {
+  ctx.moveTo(points[0].x, points[0].y);
+  for (const p of points.slice(1)) ctx.lineTo(p.x, p.y);
+  ctx.closePath();
+}
+
+function drawPhoto() {
+  const ctx = photoCanvas.getContext("2d");
+  const { x, y, w, h } = photo.fit;
+  ctx.fillStyle = "#deded2";
+  ctx.fillRect(0, 0, photoCanvas.width, photoCanvas.height);
+  ctx.drawImage(photo.image.canvas, x, y, w, h);
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  traceQuad(ctx, photo.corners);
+  ctx.fillStyle = "#09281d75";
+  ctx.fill("evenodd");
+  ctx.beginPath();
+  traceQuad(ctx, photo.corners);
+  ctx.strokeStyle = "#f7f6df";
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([6, 3]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const corner of photo.corners) {
+    ctx.beginPath();
+    ctx.arc(corner.x, corner.y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "#a24431";
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+async function loadPhoto(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error("Empty image");
+    const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const image = makeCanvas(Math.max(1, Math.round(img.naturalWidth * scale)), Math.max(1, Math.round(img.naturalHeight * scale)), true);
+    image.ctx.fillStyle = "#fff";
+    image.ctx.fillRect(0, 0, image.canvas.width, image.canvas.height);
+    image.ctx.drawImage(img, 0, 0, image.canvas.width, image.canvas.height);
+    const fit = Math.min((photoCanvas.width - 36) / image.canvas.width, (photoCanvas.height - 34) / image.canvas.height);
+    const w = image.canvas.width * fit;
+    const h = image.canvas.height * fit;
+    photo = { image, fit: { x: (photoCanvas.width - w) / 2, y: (photoCanvas.height - h) / 2, w, h }, pointer: null };
+    photoCornersReset();
+    photoDialog.showModal();
+  } catch {
+    $("swatch-hint").textContent = "Could not read that image. Try a JPEG or PNG.";
+    announce($("swatch-hint").textContent);
+  } finally {
+    URL.revokeObjectURL(url);
+    $("file").value = "";
+  }
+}
+
+function projectionFor(corners) {
+  // Map output pixels back to the photographed quadrilateral to avoid forward-warp holes.
+  const equations = [];
+  const unit = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (let i = 0; i < 4; i++) {
+    const [u, v] = unit[i];
+    const { x, y } = corners[i];
+    equations.push([u, v, 1, 0, 0, 0, -u * x, -v * x, x]);
+    equations.push([0, 0, 0, u, v, 1, -u * y, -v * y, y]);
+  }
+  for (let i = 0; i < 8; i++) {
+    let pivot = i;
+    for (let j = i + 1; j < 8; j++) {
+      if (Math.abs(equations[j][i]) > Math.abs(equations[pivot][i])) pivot = j;
+    }
+    [equations[i], equations[pivot]] = [equations[pivot], equations[i]];
+    const row = equations[i];
+    const scale = row[i];
+    if (Math.abs(scale) < 1e-8) return null;
+    for (let k = i; k <= 8; k++) row[k] /= scale;
+    for (let j = 0; j < 8; j++) {
+      if (i === j) continue;
+      const amount = equations[j][i];
+      for (let k = i; k <= 8; k++) equations[j][k] -= row[k] * amount;
+    }
+  }
+  return equations.map((row) => row[8]);
+}
+
+function photoApply() {
+  const fit = photo.fit;
+  const { width, height } = photo.image.canvas;
+  const corners = photo.corners.map((p) => ({ x: (p.x - fit.x) * width / fit.w, y: (p.y - fit.y) * height / fit.h }));
+  const convex = corners.every((a, i) => {
+    const b = corners[(i + 1) % 4], c = corners[(i + 2) % 4];
+    return (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > Math.max(5, fit.w * fit.h * .002);
+  });
+  const model = convex ? projectionFor(corners) : null;
+  if (!model) {
+    $("photo-status").textContent = "Move the corners to make a convex crop.";
+    return;
+  }
+  const distance = (i, j) => Math.hypot(corners[i].x - corners[j].x, corners[i].y - corners[j].y);
+  const aspect = clamp((distance(0, 1) + distance(2, 3)) / (distance(0, 3) + distance(1, 2)), .44, 3.15);
+  const w = Math.round(Math.min(SOURCE_W - 18, (SOURCE_H - 18) * aspect));
+  const h = Math.round(w / aspect);
+  const x0 = Math.round((SOURCE_W - w) / 2);
+  const y0 = Math.round((SOURCE_H - h) / 2);
+  const input = photo.image.ctx.getImageData(0, 0, width, height).data;
+  const image = source.ctx.createImageData(w, h);
+  for (let y = 0, k = 0; y < h; y++) {
+    const v = (y + .5) / h;
+    for (let x = 0; x < w; x++, k += 4) {
+      const u = (x + .5) / w;
+      const scale = 1 / (model[6] * u + model[7] * v + 1);
+      const px = clamp((model[0] * u + model[1] * v + model[2]) * scale - .5, 0, width - 1);
+      const py = clamp((model[3] * u + model[4] * v + model[5]) * scale - .5, 0, height - 1);
+      const left = px | 0, top = py | 0;
+      const right = Math.min(width - 1, left + 1), bottom = Math.min(height - 1, top + 1);
+      for (let c = 0; c < 3; c++) {
+        image.data[k + c] = mix(
+          mix(input[(top * width + left) * 4 + c], input[(top * width + right) * 4 + c], px - left),
+          mix(input[(bottom * width + left) * 4 + c], input[(bottom * width + right) * 4 + c], px - left),
+          py - top,
+        );
+      }
+      image.data[k + 3] = 255;
+    }
+  }
+  snapshotSwatch();
+  lastSurface = "swatch";
+  source.ctx.clearRect(0, 0, SOURCE_W, SOURCE_H);
+  source.ctx.putImageData(image, x0, y0);
+  const insetX = Math.max(13, Math.round(w * .07));
+  const insetY = Math.max(14, Math.round(h * .08));
+  frame = { x: x0 + insetX, y: y0 + insetY, w: w - insetX * 2, h: h - insetY * 2 };
+  setPresetName("custom");
+  swatchMode("frame");
+  setDirty(true);
+  photoDialog.close();
+  announce("Photo imported. Adjust the sampling frame to choose a repeat.");
+}
+
+let lastSurface = "canvas";
+function undoSwatch() {
+  const change = undoSwatches.pop();
+  if (!change) return;
+  source.ctx.putImageData(change.image, 0, 0);
+  frame = change.frame;
+  setPresetName(change.example);
+  setDirty(true);
+}
+
+function undoStroke() {
+  if (!strokes.length) return;
+  strokes.pop();
+  setDirty();
+}
+
+createUI();
+for (const button of document.querySelectorAll("[data-tool]")) {
+  button.addEventListener("click", () => { lastSurface = "swatch"; swatchMode(button.dataset.tool); });
+}
+for (const [id, unit] of [["nib", " px"], ["brush", " px"], ["repeat", " px"], ["opacity", "%"], ["cutoff", "%"]]) {
+  $(id).addEventListener("input", (event) => {
+    $(id + "-value").textContent = event.target.value + unit;
+    if (id === "brush" && penCursor) marker(penCursor.cursor, penCursor.canvas, penCursor.event);
+    if (id !== "nib") setDirty(id === "cutoff");
+  });
+}
+swatch.addEventListener("pointerdown", (event) => { lastSurface = "swatch"; beginSwatch(event); });
+swatch.addEventListener("pointermove", moveSwatch);
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) swatch.addEventListener(name, endSwatch);
+$("swatch-undo").addEventListener("click", undoSwatch);
+$("swatch-clear").addEventListener("click", () => {
+  lastSurface = "swatch";
+  snapshotSwatch();
+  source.ctx.clearRect(0, 0, SOURCE_W, SOURCE_H);
+  setPresetName("blank");
+  setDirty(true);
+});
+$("stroke-undo").addEventListener("click", undoStroke);
+$("stroke-clear").addEventListener("click", () => { lastSurface = "canvas"; strokes.length = 0; setDirty(); });
+$("preset").addEventListener("change", (event) => {
+  lastSurface = "swatch";
+  snapshotSwatch();
+  presetInk(event.target.value);
+});
+$("demo").addEventListener("click", () => { lastSurface = "canvas"; demonstration(); });
+$("seams").addEventListener("change", drawTilePreviews);
+$("ink-preview").addEventListener("click", () => {
+  showExtracted = !showExtracted;
+  $("ink-preview").setAttribute("aria-pressed", String(showExtracted));
+  if (showExtracted && materials && !materials.extracted) materials.extracted = inkImage(materials.ink, SOURCE_W, SOURCE_H);
+  renderSwatch();
+});
+$("upload").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (event) => loadPhoto(event.target.files[0]));
+$("photo-close").addEventListener("click", () => photoDialog.close());
+$("photo-reset").addEventListener("click", photoCornersReset);
+$("photo-apply").addEventListener("click", photoApply);
+photoDialog.addEventListener("close", () => { photo = null; $("upload").focus(); });
+photoCanvas.addEventListener("pointerdown", (event) => {
+  if (!photo || event.button !== 0 || photo.pointer !== null) return;
+  const p = coordinate(event, photoCanvas);
+  const options = photo.corners.map((c, i) => ({ i, distance: Math.hypot(c.x - p.x, c.y - p.y) }));
+  const nearest = options.sort((a, b) => a.distance - b.distance)[0];
+  const tolerance = 22 * photoCanvas.width / photoCanvas.getBoundingClientRect().width;
+  if (nearest.distance > tolerance) return;
+  photo.pointer = event.pointerId;
+  photo.corner = nearest.i;
+  photoCanvas.setPointerCapture(event.pointerId);
+});
+photoCanvas.addEventListener("pointermove", (event) => {
+  if (photo?.pointer !== event.pointerId) return;
+  const p = coordinate(event, photoCanvas);
+  const { x, y, w, h } = photo.fit;
+  photo.corners[photo.corner] = { x: clamp(p.x, x, x + w), y: clamp(p.y, y, y + h) };
+  $("photo-status").textContent = "";
+  drawPhoto();
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  photoCanvas.addEventListener(name, (event) => {
+    if (photo?.pointer === event.pointerId) photo.pointer = null;
+  });
+}
+document.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z" &&
+    !photoDialog.open && !["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) {
+    event.preventDefault();
+    if (lastSurface === "swatch") undoSwatch();
+    else undoStroke();
+  }
+});
+presetInk("leaves");
+demonstration();
+</script>
+</body>
+</html>
