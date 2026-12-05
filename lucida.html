@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lucida</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 8px;
+        box-sizing: border-box;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        font:
+          13px system-ui,
+          sans-serif;
+        background: #ddd;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      input[type="range"] {
+        width: 100px;
+        vertical-align: middle;
+      }
+      #status {
+        font:
+          12px ui-monospace,
+          monospace;
+        margin-bottom: 8px;
+      }
+      #stage {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        background: #292929;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      }
+      #stage > canvas,
+      #stage > svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #handles {
+        pointer-events: none;
+        touch-action: none;
+      }
+      #handles .outline {
+        fill: transparent;
+        stroke: #0af;
+        stroke-width: 1.5;
+        stroke-dasharray: 6 4;
+        pointer-events: all;
+        cursor: move;
+      }
+      #handles .stem {
+        stroke: #0af;
+        stroke-width: 1.5;
+      }
+      #handles .corner,
+      #handles .rotor {
+        fill: #fff;
+        stroke: #0af;
+        stroke-width: 2;
+        pointer-events: all;
+        cursor: nwse-resize;
+      }
+      #handles .rotor {
+        fill: #0af;
+        cursor: grab;
+      }
+      #error {
+        color: #b00;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <label
+        >Camera
+        <select id="camera"></select
+      ></label>
+      <label>
+        Resolution
+        <select id="resolution">
+          <option value="640x480">640 × 480</option>
+          <option value="1280x720" selected>1280 × 720</option>
+          <option value="1920x1080">1920 × 1080</option>
+        </select>
+      </label>
+      <label id="focusCtl" title="Start the camera to see whether it supports focus control">
+        Focus
+        <select id="focusMode" disabled>
+          <option value="auto">Auto</option>
+          <option value="manual">Manual</option>
+        </select>
+        <input id="focusDistance" type="range" disabled />
+      </label>
+      <label>Image <input id="image" type="file" accept="image/*" /></label>
+      <button id="clear" disabled>Clear image</button>
+      <button id="reset" disabled title="Fit the image back into the paper's inner area, unrotated">Reset image</button>
+      <label>Image opacity <input id="imageOpacity" type="range" min="0" max="1" step="0.01" value="1" /></label>
+      <label>Paper opacity <input id="paperOpacity" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+      <button id="upright" title="Make the sheet's current orientation the upright one in the view (remembered)">Upright</button>
+      <button id="toggle">Start</button>
+      <span id="error"></span>
+    </div>
+    <div id="status">
+      idle — print a sheet from the marker printer, then press Start. Drop an image anywhere to overlay it; drag it to pan, corners (or wheel) to resize, the
+      top knob to rotate (Shift snaps).
+    </div>
+    <div id="stage">
+      <canvas id="view"></canvas>
+      <svg id="handles"></svg>
+    </div>
+    <video id="video" playsinline muted hidden></video>
+    <script type="module" src="/src/lucida/app.ts"></script>
+  </body>
+</html>

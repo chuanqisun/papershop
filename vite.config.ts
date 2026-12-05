@@ -37,6 +37,7 @@ export default defineConfig({
         main: resolve(import.meta.dirname, "index.html"),
         printer: resolve(import.meta.dirname, "printer.html"),
         cv: resolve(import.meta.dirname, "cv.html"),
+        lucida: resolve(import.meta.dirname, "lucida.html"),
       },
     },
   },
