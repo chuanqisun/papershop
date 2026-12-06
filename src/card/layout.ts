@@ -63,6 +63,14 @@ export const CARD_PAPER_REF = {
   h: 1.5,
 } as const;
 
+/** Capture window between the top and bottom toolbars in marker cell units. */
+export const CARD_CAPTURE_WINDOW = {
+  x: SX,                          // 3.50
+  y: SY + S,                      // 6.10
+  w: CARD_GRID.SAFE_W,            // 17.00
+  h: CARD_GRID.SAFE_H - 2 * S,    // 19.80
+} as const;
+
 /** Inner drawing canvas bounds in marker cell units (inset 0.42c from printed box walls). */
 export const CARD_CANVAS = {
   x: SX + 0.42,                        // 3.92
