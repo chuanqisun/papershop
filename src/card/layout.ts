@@ -31,11 +31,45 @@ export type CardButtonDef = {
   h: number;
 };
 
+export type CardInkSwatchDef = {
+  /** Circle center in marker cell coordinates. */
+  cx: number;
+  cy: number;
+  /** Printed outer circle radius in marker cell coordinates. */
+  radius: number;
+  /** Fraction of radius used for ink color sampling (0.8 = inner 80%). */
+  sampleRatio: number;
+};
+
 const S = CARD_GRID.BUTTON_SIZE;
 const SX = CARD_GRID.SAFE_X;
 const SY = CARD_GRID.SAFE_Y;
 const SX2 = SX + CARD_GRID.SAFE_W; // 20.5
 const SY2 = SY + CARD_GRID.SAFE_H; // 28.5
+
+/** Top-left pen-fill circle used to sample the card's ink color. */
+export const CARD_INK_SWATCH: CardInkSwatchDef = {
+  cx: SX + S / 2, // 4.80
+  cy: SY + S / 2, // 4.80
+  radius: 0.78,
+  sampleRatio: 0.8,
+};
+
+/** Blank paper reference region in the top bar next to the swatch (for shadow/white-balance normalization). */
+export const CARD_PAPER_REF = {
+  x: SX + S + 0.6, // 6.70
+  y: SY + 0.55,    // 4.05
+  w: 2.2,
+  h: 1.5,
+} as const;
+
+/** Inner drawing canvas bounds in marker cell units (inset 0.42c from printed box walls). */
+export const CARD_CANVAS = {
+  x: SX + 0.42,                        // 3.92
+  y: SY + S + 0.42,                    // 6.52
+  w: CARD_GRID.SAFE_W - 0.84,          // 16.16
+  h: CARD_GRID.SAFE_H - 2 * S - 0.84,  // 18.96
+} as const;
 
 /** The 3 interactive square buttons on the GRID paper card. */
 export const CARD_BUTTONS: readonly CardButtonDef[] = [

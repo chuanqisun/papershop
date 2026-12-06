@@ -462,7 +462,7 @@
     </div>
     <div class="event-log" id="event-log" aria-live="polite">
       <span class="event-dot" id="event-dot"></span>
-      <span id="event-text">Click Clear, Capture, or Print on any card to test square targets</span>
+      <span id="event-text">Click Clear, Capture, Print, Image, or Mic on any card to test square targets</span>
     </div>
   </div>
 
@@ -718,6 +718,27 @@
     `;
   }
 
+  function iconImage(cx, cy, s, fg) {
+    return `
+      <g transform="${iconTransform(cx, cy, s)}" stroke-linecap="square" stroke-linejoin="miter">
+        <rect x="1.2" y="2.2" width="13.6" height="11.6" fill="none" stroke="${fg}" stroke-width="1.5"/>
+        <circle cx="5.0" cy="5.7" r="1.25" fill="${fg}"/>
+        <polygon points="2.2,13.0 6.4,8.2 9.2,10.8 11.3,8.6 13.8,13.0" fill="${fg}"/>
+      </g>
+    `;
+  }
+
+  function iconMic(cx, cy, s, fg) {
+    return `
+      <g transform="${iconTransform(cx, cy, s)}" stroke-linecap="square" stroke-linejoin="miter">
+        <rect x="5.6" y="1.2" width="4.8" height="7.6" rx="2.4" fill="${fg}"/>
+        <path d="M3.4 7.0V7.8A4.6 4.6 0 0 0 12.6 7.8V7.0" fill="none" stroke="${fg}" stroke-width="1.55"/>
+        <line x1="8" y1="12.4" x2="8" y2="14.6" stroke="${fg}" stroke-width="1.55"/>
+        <line x1="5.0" y1="14.6" x2="11.0" y2="14.6" stroke="${fg}" stroke-width="1.55"/>
+      </g>
+    `;
+  }
+
   /* =========================================================================
    * 4. Optional Workspace Sample Content (middle area only; top-left stays blank)
    * ========================================================================= */
@@ -830,6 +851,24 @@
       </g>
     `;
 
+    // Bottom-left #3 Image square (white background)
+    const ix = x0 + 2 * s;
+    const imgSvg = `
+      <g>
+        <rect x="${ix}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconImage(ix + s / 2, botY + s / 2, iconS, "#000")}
+      </g>
+    `;
+
+    // Bottom-left #4 Microphone square (white background)
+    const mx = x0 + 3 * s;
+    const micSvg = `
+      <g>
+        <rect x="${mx}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconMic(mx + s / 2, botY + s / 2, iconS, "#000")}
+      </g>
+    `;
+
     return `
       <!-- Outer structural square frame -->
       <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
@@ -851,6 +890,8 @@
       ${wrapSquareButton("clear", id, cx, y0, s, clearSvg, "Clear")}
       ${wrapSquareButton("capture", id, x0, botY, s, capSvg, "Capture")}
       ${wrapSquareButton("print", id, px, botY, s, prtSvg, "Print")}
+      ${wrapSquareButton("image", id, ix, botY, s, imgSvg, "Image")}
+      ${wrapSquareButton("mic", id, mx, botY, s, micSvg, "Microphone")}
     `;
   }
 

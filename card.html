@@ -43,16 +43,53 @@
         gap: 12px;
         align-items: start;
       }
+      .stages {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        align-items: start;
+      }
+      @media (max-width: 1180px) {
+        .stages {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
       @media (max-width: 960px) {
         #main {
           grid-template-columns: minmax(0, 1fr);
         }
       }
-      canvas {
+      .stage-wrap {
+        background: #fff;
+        border: 1px solid #bbb;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+      }
+      .stage-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px 10px;
+        border-bottom: 1px solid #ccc;
+        font:
+          600 11px ui-monospace,
+          monospace;
+        text-transform: uppercase;
+        color: #333;
+      }
+      .stage-wrap canvas {
         display: block;
         width: 100%;
+      }
+      #view {
         background: #000;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      }
+      #inkCanvas {
+        background: #fff;
+      }
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
       }
       .panel {
         background: #fff;
@@ -77,15 +114,29 @@
         font-size: 12px;
         color: #555;
       }
+      #prints,
+      #cards,
       #events {
         list-style: none;
         margin: 0;
         padding: 0;
-        max-height: 480px;
+        max-height: 260px;
         overflow-y: auto;
         font:
           12px/1.6 ui-monospace,
           monospace;
+      }
+      #prints:empty::after {
+        content: "Hold Print on a card to stamp ink onto the canvas...";
+        display: block;
+        padding: 10px;
+        color: #777;
+      }
+      #cards:empty::after {
+        content: "No cards tracked yet...";
+        display: block;
+        padding: 10px;
+        color: #777;
       }
       #events:empty::after {
         content: "Hover index finger on a card button for >1000 ms...";
@@ -93,12 +144,52 @@
         padding: 10px;
         color: #777;
       }
+      #prints li,
+      #cards li,
       #events li {
         padding: 5px 10px;
         border-bottom: 1px solid #eee;
         display: flex;
         gap: 8px;
         align-items: center;
+      }
+      .btn-del {
+        margin-left: auto;
+        appearance: none;
+        border: 1px solid #bbb;
+        background: #fff;
+        color: #222;
+        font:
+          600 11px/1 ui-monospace,
+          monospace;
+        padding: 3px 6px;
+        cursor: pointer;
+      }
+      .btn-del:hover {
+        border-color: #b00;
+        background: #b00;
+        color: #fff;
+      }
+      .print-meta {
+        color: #666;
+        font-size: 11px;
+      }
+      #cards li.card-stale {
+        opacity: 0.55;
+      }
+      .swatch-box {
+        width: 14px;
+        height: 14px;
+        border: 1px solid #111;
+        flex: 0 0 auto;
+      }
+      .ink-hex {
+        font-weight: 600;
+      }
+      .ink-rgb {
+        margin-left: auto;
+        color: #666;
+        font-size: 11px;
       }
       .ev-time {
         color: #777;
@@ -142,21 +233,54 @@
       </label>
       <label>Ids &lt; <input id="ids" type="number" min="4" max="4096" value="128" /></label>
       <label>Dwell (ms) <input id="dwell" type="number" min="100" max="5000" step="100" value="1000" /></label>
+      <label><input id="showInk" type="checkbox" checked /> Ink overlay</label>
       <label><input id="showHands" type="checkbox" checked /> Hand skeleton</label>
       <button id="toggle">Start</button>
       <span id="error"></span>
     </div>
     <div id="stats">idle</div>
     <div id="main">
-      <canvas id="view" width="640" height="360"></canvas>
-      <aside class="panel">
-        <div class="panel-head">
-          <span>Triggered Events</span>
-          <button id="clearLog" type="button">Clear</button>
+      <div class="stages">
+        <div class="stage-wrap">
+          <div class="stage-head">
+            <span>Camera + Card Overlay</span>
+            <span>AR</span>
+          </div>
+          <canvas id="view" width="640" height="360"></canvas>
         </div>
-        <p class="panel-note">Events are placeholders (no-op handlers) triggered when index tip dwells &gt;1000 ms.</p>
-        <ul id="events"></ul>
-      </aside>
+        <div class="stage-wrap">
+          <div class="stage-head">
+            <span>Full Ink Canvas</span>
+            <span>Stamped + Live Preview</span>
+          </div>
+          <canvas id="inkCanvas" width="640" height="360"></canvas>
+        </div>
+      </div>
+      <div class="sidebar">
+        <aside class="panel">
+          <div class="panel-head">
+            <span>Printed Ink</span>
+            <button id="clearPrints" type="button">Clear all</button>
+          </div>
+          <ul id="prints"></ul>
+        </aside>
+        <aside class="panel">
+          <div class="panel-head">
+            <span>Card Ink Colors</span>
+            <span>80% R</span>
+          </div>
+          <p class="panel-note">Sampled from inner 80% radius of each card's top-left circle.</p>
+          <ul id="cards"></ul>
+        </aside>
+        <aside class="panel">
+          <div class="panel-head">
+            <span>Triggered Events</span>
+            <button id="clearLog" type="button">Clear</button>
+          </div>
+          <p class="panel-note">Triggered when index tip dwells &gt;1000 ms.</p>
+          <ul id="events"></ul>
+        </aside>
+      </div>
     </div>
     <video id="video" playsinline muted hidden></video>
     <script type="module" src="/src/card/app.ts"></script>
