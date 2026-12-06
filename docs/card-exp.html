@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Paper Card UI — GRID · 4-Up US Letter</title>
+<style>
+  :root {
+    --bg: #e7e7e3;
+    --panel: #f7f7f4;
+    --paper: #ffffff;
+    --ink: #0f0f0f;
+    --muted: #555550;
+    --line: #cfcfc8;
+    --strong: #111111;
+    --ui: "Inter", "Helvetica Neue", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  @page {
+    size: letter portrait;
+    margin: 0;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.45 var(--ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Top Studio Bar ---- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(247, 247, 244, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar-inner {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font: 700 15px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .brand .spec-pill {
+    font: 500 11.5px/1 var(--mono);
+    color: var(--muted);
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    letter-spacing: 0.03em;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--strong);
+    background: #fff;
+  }
+
+  .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: 600 11.5px/1 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 8px 11px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .seg button + button {
+    border-left: 1px solid var(--strong);
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--strong);
+    color: #fff;
+  }
+
+  .ctrl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 12px/1 var(--mono);
+    color: var(--ink);
+  }
+
+  .ctrl-group label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ctrl-group input[type="checkbox"] {
+    accent-color: #000;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .ctrl-group input[type="number"],
+  .ctrl-group select {
+    font: 600 12px/1 var(--mono);
+    background: #fff;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    padding: 6px 8px;
+    height: 30px;
+  }
+
+  .ctrl-group input[type="number"] {
+    width: 68px;
+  }
+
+  .btn-print {
+    appearance: none;
+    border: 1.5px solid #000;
+    background: #000;
+    color: #fff;
+    font: 700 11.5px/1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+    height: 30px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .btn-print:hover {
+    background: #222;
+  }
+
+  .btn-print:active {
+    transform: translateY(1px);
+  }
+
+  /* ---- Main Workspace ---- */
+  main {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 20px 24px 48px;
+  }
+
+  .telemetry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+    padding: 10px 14px;
+    margin-bottom: 20px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    font: 500 12px/1.35 var(--mono);
+    color: var(--muted);
+  }
+
+  .telemetry strong {
+    color: var(--ink);
+  }
+
+  .event-log {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+  }
+
+  .event-dot {
+    width: 7px;
+    height: 7px;
+    background: #000;
+    display: inline-block;
+    transition: transform 140ms ease;
+  }
+
+  .event-dot.pulse {
+    transform: scale(1.65);
+  }
+
+  /* ---- Two-Pane Studio Layout: Centered Printable Sheet + Card Detail ---- */
+  .studio {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.75fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .pane {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pane-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .pane-head h2 {
+    margin: 0;
+    font: 700 13.5px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .pane-tag {
+    font: 500 11px/1 var(--mono);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .stage {
+    padding: 24px;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.08) 1px, transparent 0) 0 0 / 16px 16px,
+      #dbdbd6;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .letter-sheet {
+    width: min(740px, 100%);
+    aspect-ratio: 215.9 / 279.4;
+    background: #fff;
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.14),
+      0 16px 38px rgba(0, 0, 0, 0.16);
+  }
+
+  .letter-sheet svg,
+  .card-physical svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .card-physical {
+    width: min(360px, 100%);
+    aspect-ratio: 27 / 35;
+    background: #fff;
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.14),
+      0 10px 26px rgba(0, 0, 0, 0.14);
+  }
+
+  .specs-body {
+    padding: 15px 16px 16px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .metric-table {
+    width: 100%;
+    border-collapse: collapse;
+    font: 500 11.5px/1.45 var(--mono);
+  }
+
+  .metric-table td {
+    padding: 5px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .metric-table td:first-child {
+    color: var(--muted);
+  }
+
+  .metric-table td:last-child {
+    text-align: right;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .packing-note {
+    margin: 0;
+    font-size: 12.5px;
+    color: #2f2f2b;
+    line-height: 1.5;
+  }
+
+  .packing-note code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 1px 4px;
+  }
+
+  /* ---- Interactive SVG Card Buttons (screen only) ---- */
+  @media screen {
+    .card-btn {
+      cursor: pointer;
+    }
+    .card-btn .hit-halo {
+      fill: transparent;
+      stroke: transparent;
+      transition: stroke 100ms ease, fill 100ms ease;
+    }
+    .card-btn:hover .hit-halo,
+    .card-btn:focus-visible .hit-halo {
+      stroke: #0066ff;
+      fill: rgba(0, 102, 255, 0.10);
+    }
+    .card-btn.is-active .hit-halo {
+      stroke: #0066ff;
+      fill: rgba(0, 102, 255, 0.24);
+    }
+    .card-btn:focus {
+      outline: none;
+    }
+  }
+
+  /* ---- Dedicated Print Target (exact 8.5in x 11in US Letter) ---- */
+  #print-output {
+    display: none;
+  }
+
+  @media (max-width: 1060px) {
+    .studio {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 680px) {
+    .topbar-inner {
+      padding: 10px 14px;
+    }
+    main {
+      padding: 14px 14px 36px;
+    }
+    .stage {
+      padding: 14px;
+    }
+  }
+
+  @media print {
+    body {
+      background: #fff;
+      margin: 0;
+      padding: 0;
+    }
+    .topbar,
+    main {
+      display: none !important;
+    }
+    #print-output {
+      display: block !important;
+      width: 8.5in;
+      height: 11in;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+    }
+    #print-output svg {
+      display: block;
+      width: 8.5in;
+      height: 11in;
+    }
+    .screen-overlay {
+      display: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>Paper Card UI · GRID</h1>
+      <span class="spec-pill">US LETTER 4-UP · 101.6 × 131.7 mm (27×35c) · FLUSH QUIET-ZONE CUTS</span>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl-group">
+        <label for="content-mode">Canvas</label>
+        <select id="content-mode">
+          <option value="blank" selected>Blank paper</option>
+          <option value="sketch">Diagram sample</option>
+          <option value="notes">Field notes</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="start-id">ID</label>
+        <input id="start-id" type="number" min="0" max="4092" value="1">
+      </div>
+
+      <div class="ctrl-group">
+        <label><input id="opt-guides" type="checkbox"> Quiet zones</label>
+        <label><input id="opt-dims" type="checkbox"> Dimensions</label>
+        <label><input id="opt-cuts" type="checkbox" checked> Crop marks</label>
+      </div>
+
+      <button type="button" class="btn-print" id="btn-print" title="Print exact 1:1 US Letter sheet with 4 centered cards">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4 1h8v4H4V1Z" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M2 5h12v6h-2V9H4v2H2V5Z" fill="currentColor"/>
+          <path d="M4 10h8v5H4v-5Z" stroke="currentColor" stroke-width="1.6" fill="#000"/>
+          <path d="M6 12h4M6 13.7h2.8" stroke="#fff" stroke-width="1.1"/>
+        </svg>
+        Print 4-Up
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="telemetry">
+    <div>
+      <strong>4-Up US Letter (2×2 Centered):</strong> Card trim = exact <code>27 × 35c</code> outer quiet-zone boundary (<code>101.6 × 131.7 mm</code> / <code>4.00″ × 5.19″</code>) ·
+      Zero extra card margin · Packed <code>203.2 × 263.4 mm</code> (<code>88.7%</code> sheet area)
+    </div>
+    <div class="event-log" id="event-log" aria-live="polite">
+      <span class="event-dot" id="event-dot"></span>
+      <span id="event-text">Click Clear, Capture, or Print on any card to test square targets</span>
+    </div>
+  </div>
+
+  <section class="studio" aria-label="4-Up US Letter GRID card preview">
+    <!-- Left: Full Printable US Letter Sheet (4 centered cards) -->
+    <article class="pane">
+      <div class="pane-head">
+        <h2>US Letter Sheet · 4-Up Centered</h2>
+        <span class="pane-tag" id="sheet-ids-label">215.9 × 279.4 mm · IDs 1–4</span>
+      </div>
+      <div class="stage">
+        <div class="letter-sheet" id="letter-sheet"></div>
+      </div>
+    </article>
+
+    <!-- Right: Upright Single Card Inspection + Geometry Specs -->
+    <article class="pane">
+      <div class="pane-head">
+        <h2>Card Detail · GRID</h2>
+        <span class="pane-tag">101.6 × 131.7 mm · 27×35c</span>
+      </div>
+      <div class="stage">
+        <div class="card-physical" id="single-card"></div>
+      </div>
+      <div class="specs-body">
+        <table class="metric-table">
+          <tr><td>Sheet format</td><td>US Letter (8.50 × 11.00 in)</td></tr>
+          <tr><td>Layout</td><td>4-up (2×2 centered)</td></tr>
+          <tr><td>Card trim (exact 27×35c)</td><td>101.6 × 131.7 mm (4.00″ × 5.19″)</td></tr>
+          <tr><td>Extra card outer margin</td><td>0.00 mm (cut at quiet zone)</td></tr>
+          <tr><td>Packed block</td><td>203.2 × 263.4 mm (88.7% area)</td></tr>
+          <tr><td>Sheet margins (centered)</td><td>6.35 mm L/R · 8.00 mm T/B</td></tr>
+          <tr><td>Fiducial grid / cell</td><td>24 × 32 · 3.76 mm/cell</td></tr>
+          <tr><td>Outer &amp; inner quiet zone</td><td>5.64 mm (1.5c)</td></tr>
+          <tr><td>Safe UI frame</td><td>64.0 × 94.1 mm (17 × 25c)</td></tr>
+          <tr><td>Title area (top-left)</td><td>54.2 × 9.8 mm (blank)</td></tr>
+          <tr><td>Square icon buttons</td><td>9.8 × 9.8 mm (2.6 × 2.6c)</td></tr>
+        </table>
+        <p class="packing-note">
+          <strong>Exact fit to US Letter:</strong> The <code>24 × 32</code> marker plus <code>1.5c</code> quiet zone forms a <code>27 × 35</code> cell rectangle (aspect <code>1 : 1.296</code>), matching US Letter (<code>1 : 1.294</code>) within <code>0.2%</code>. Placing cut lines directly on the outer quiet-zone boundary eliminates all extra white space on every card while keeping <code>6.35 mm</code> L/R and <code>8.00 mm</code> T/B sheet margins so crop marks print cleanly at 100% scale.
+        </p>
+      </div>
+    </article>
+  </section>
+</main>
+
+<!-- Exact 8.5in x 11in US Letter sheet rendered for @media print -->
+<div id="print-output" aria-hidden="true"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* =========================================================================
+   * 1. v2 2-Track Complementary Fiducial Marker (exact port of src/printer/marker.ts)
+   * ========================================================================= */
+  const ID_MIN = 0;
+  const ID_MAX = 4095;
+  const EDGES = { top: 20, right: 28, bottom: 20, left: 28 };
+  const GRID_W = 2 + EDGES.top + 2;   // 24
+  const GRID_H = 2 + EDGES.right + 2; // 32
+  const QUIET = 1.5;                  // Outer quiet zone in cells
+  const INNER_QUIET = 1.5;            // Inner quiet zone in cells (sample center at 2.5)
+  const HALF_LEN = 48;
+  const INTERLEAVE = 19;
+
+  const SYNC_SEQ = Uint8Array.from(
+    "010101101011001100110100100101001001011001001101",
+    (c) => (c === "1" ? 1 : 0),
+  );
+  const WHITEN_MASK = Uint8Array.from(
+    { length: HALF_LEN },
+    (_, i) => (i & 1) ^ ((i >>> 2) & 1),
+  );
+
+  const GEN_ROWS = [
+    0xc58a38d35cf7n,
+    0x4a54e1e6b9een,
+    0x5561538d73den,
+    0xca82b74ae7bcn,
+    0x548dee85cf78n,
+    0xc9534d1b9ef8n,
+    0xf3268a373df0n,
+    0xc0514157541fn,
+    0x416a12eea834n,
+    0xc2dcb59d506an,
+    0xc035a8774ecdn,
+    0xc02340be9d92n,
+  ];
+
+  function encodeId(id) {
+    let cw = 0n;
+    for (let i = 0; i < GEN_ROWS.length; i++) {
+      if ((id >>> i) & 1) cw ^= GEN_ROWS[i];
+    }
+    const out = new Uint8Array(HALF_LEN);
+    for (let i = 0; i < HALF_LEN; i++) out[i] = Number((cw >> BigInt(i)) & 1n);
+    return out;
+  }
+
+  function perimeterBits(id) {
+    const cw = encodeId(id);
+    const perim = new Uint8Array(HALF_LEN * 2);
+    for (let k = 0; k < HALF_LEN; k++) {
+      perim[2 * k] = SYNC_SEQ[k];
+      perim[2 * k + 1] = cw[(INTERLEAVE * k) % HALF_LEN] ^ WHITEN_MASK[k];
+    }
+    return perim;
+  }
+
+  function markerGrid(id) {
+    const { top, right, bottom, left } = EDGES;
+    const perim = perimeterBits(id);
+    const grid = Array.from({ length: GRID_H }, () => new Uint8Array(GRID_W));
+
+    // Asymmetric origin corner TL: [[W, B], [B, W]]
+    grid[0][1] = 1;
+    grid[1][0] = 1;
+
+    // TR, BR, BL corners: [[B, W], [W, B]]
+    for (const [cx, cy] of [
+      [GRID_W - 2, 0],
+      [GRID_W - 2, GRID_H - 2],
+      [0, GRID_H - 2],
+    ]) {
+      grid[cy][cx] = 1;
+      grid[cy + 1][cx + 1] = 1;
+    }
+
+    let p = 0;
+    const place = (ax, ay, bx, by) => {
+      const bit = perim[p++];
+      grid[ay][ax] = bit === 0 ? 1 : 0;
+      grid[by][bx] = bit === 0 ? 0 : 1;
+    };
+    for (let i = 0; i < top; i++) place(2 + i, 0, 2 + i, 1);
+    for (let i = 0; i < right; i++) place(GRID_W - 1, 2 + i, GRID_W - 2, 2 + i);
+    for (let i = 0; i < bottom; i++) place(GRID_W - 3 - i, GRID_H - 1, GRID_W - 3 - i, GRID_H - 2);
+    for (let i = 0; i < left; i++) place(0, GRID_H - 3 - i, 1, GRID_H - 3 - i);
+
+    return grid;
+  }
+
+  function markerPath(id) {
+    const grid = markerGrid(id);
+    const parts = [];
+    for (let y = 0; y < GRID_H; y++) {
+      let x = 0;
+      while (x < GRID_W) {
+        if (!grid[y][x]) { x++; continue; }
+        const x0 = x;
+        while (x < GRID_W && grid[y][x]) x++;
+        parts.push(`M${x0} ${y}h${x - x0}v1h${x0 - x}z`);
+      }
+    }
+    return parts.join("");
+  }
+
+  /* =========================================================================
+   * 2. Physical Geometry in Exact Millimeters — 4-Up Centered on US Letter
+   *    Card trim sits immediately on the outer edge of the 1.5c quiet zone
+   *    (exact 27 x 35 cell footprint, zero extra white space on any card).
+   * ========================================================================= */
+  const PAGE_W = 215.9;     // US Letter width (8.5 in)
+  const PAGE_H = 279.4;     // US Letter height (11.0 in)
+  const SHEET_MIN_PAD = 6.35; // 0.25 in printable sheet margin for crop marks
+
+  const FOOT_W = GRID_W + 2 * QUIET; // 27 cells
+  const FOOT_H = GRID_H + 2 * QUIET; // 35 cells
+
+  // 2x2 packed block = 54 x 70 cells inside printable sheet area
+  const CELL = Math.min(
+    (PAGE_W - 2 * SHEET_MIN_PAD) / (2 * FOOT_W),
+    (PAGE_H - 2 * SHEET_MIN_PAD) / (2 * FOOT_H),
+  ); // 203.2 / 54 = 3.76296 mm (0.14815 in)
+
+  // Exact card dimensions = outer edge of 1.5c quiet zone on all 4 sides
+  const CARD_W = FOOT_W * CELL; // 101.60 mm (4.000 in)
+  const CARD_H = FOOT_H * CELL; // 131.70 mm (5.185 in)
+
+  // Marker outer box origin inside each card = exact 1.5c quiet zone (no extra margin)
+  const MARKER_OX = QUIET * CELL; // 5.64444 mm
+  const MARKER_OY = QUIET * CELL; // 5.64444 mm
+
+  // Safe interior bounds inside marker grid (in cells):
+  const SAFE_X = 2 + INNER_QUIET;     // 3.5
+  const SAFE_Y = 2 + INNER_QUIET;     // 3.5
+  const SAFE_W = GRID_W - 2 * SAFE_X; // 17.0 cells (63.97 mm)
+  const SAFE_H = GRID_H - 2 * SAFE_Y; // 25.0 cells (94.07 mm)
+  const SAFE_X2 = SAFE_X + SAFE_W;    // 20.5
+  const SAFE_Y2 = SAFE_Y + SAFE_H;    // 28.5
+
+  // Centered 2x2 block on US Letter
+  const PACK_W = 2 * CARD_W;             // 203.20 mm
+  const PACK_H = 2 * CARD_H;             // 263.41 mm
+  const PACK_OX = (PAGE_W - PACK_W) / 2; // 6.35 mm (0.250 in)
+  const PACK_OY = (PAGE_H - PACK_H) / 2; // 7.996 mm (0.315 in)
+
+  const SHEET_SLOTS = [
+    { x: PACK_OX, y: PACK_OY, w: CARD_W, h: CARD_H },
+    { x: PACK_OX + CARD_W, y: PACK_OY, w: CARD_W, h: CARD_H },
+    { x: PACK_OX, y: PACK_OY + CARD_H, w: CARD_W, h: CARD_H },
+    { x: PACK_OX + CARD_W, y: PACK_OY + CARD_H, w: CARD_W, h: CARD_H },
+  ];
+
+  const FONT_MONO = "'JetBrains Mono','IBM Plex Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace";
+  const padId = (id) => String(id).padStart(4, "0");
+
+  /* =========================================================================
+   * 3. Precision 1-Bit Vector Icons (16x16 grid scaled to cell units)
+   * ========================================================================= */
+  function iconTransform(cx, cy, s) {
+    const scale = s / 16;
+    return `translate(${cx - s / 2} ${cy - s / 2}) scale(${scale})`;
+  }
+
+  function iconCapture(cx, cy, s, fg) {
+    return `
+      <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter">
+        <path d="M1.2 5.2V1.2H5.2"/>
+        <path d="M10.8 1.2H14.8V5.2"/>
+        <path d="M14.8 10.8V14.8H10.8"/>
+        <path d="M5.2 14.8H1.2V10.8"/>
+        <circle cx="8" cy="8" r="3.45" stroke-width="1.5"/>
+        <circle cx="8" cy="8" r="1.25" fill="${fg}" stroke="none"/>
+      </g>
+    `;
+  }
+
+  function iconPrint(cx, cy, s, fg, bg) {
+    return `
+      <g transform="${iconTransform(cx, cy, s)}" stroke-linecap="square" stroke-linejoin="miter">
+        <rect x="4" y="1" width="8" height="4.2" fill="none" stroke="${fg}" stroke-width="1.45"/>
+        <rect x="1" y="4.8" width="14" height="6.4" fill="${fg}"/>
+        <rect x="11.6" y="6.4" width="1.6" height="1.6" fill="${bg}"/>
+        <rect x="4" y="8.8" width="8" height="6.2" fill="${bg}" stroke="${fg}" stroke-width="1.45"/>
+        <line x1="5.8" y1="11.2" x2="10.2" y2="11.2" stroke="${fg}" stroke-width="1.2"/>
+        <line x1="5.8" y1="13.2" x2="8.8" y2="13.2" stroke="${fg}" stroke-width="1.2"/>
+      </g>
+    `;
+  }
+
+  function iconTrash(cx, cy, s, fg) {
+    return `
+      <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+        <path d="M5.8 3.2V1.4H10.2V3.2" stroke-width="1.45"/>
+        <line x1="2.0" y1="3.6" x2="14.0" y2="3.6" stroke-width="1.65"/>
+        <polygon points="3.5,5.6 12.5,5.6 11.7,14.6 4.3,14.6" stroke-width="1.55" fill="none"/>
+        <line x1="6.6" y1="7.8" x2="6.9" y2="12.4" stroke-width="1.35"/>
+        <line x1="9.4" y1="7.8" x2="9.1" y2="12.4" stroke-width="1.35"/>
+      </g>
+    `;
+  }
+
+  /* =========================================================================
+   * 4. Optional Workspace Sample Content (middle area only; top-left stays blank)
+   * ========================================================================= */
+  function workspaceSample(mode, yTop, yBot) {
+    if (mode === "blank") return "";
+    const cx = 12.0;
+    const cy = (yTop + yBot) / 2;
+
+    if (mode === "sketch") {
+      return `
+        <g stroke="#000" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5.0" y1="${cy}" x2="19.0" y2="${cy}" stroke-width="0.045" stroke-dasharray="0.22 0.22"/>
+          <line x1="${cx}" y1="${cy - 5.4}" x2="${cx}" y2="${cy + 5.4}" stroke-width="0.045" stroke-dasharray="0.22 0.22"/>
+          <circle cx="${cx}" cy="${cy}" r="4.3" stroke-width="0.085"/>
+          <circle cx="${cx}" cy="${cy}" r="2.7" stroke-width="0.055" stroke-dasharray="0.45 0.25"/>
+          <circle cx="${cx}" cy="${cy}" r="0.88" stroke-width="0.095"/>
+          <circle cx="${cx}" cy="${cy}" r="0.18" fill="#000" stroke="none"/>
+          <polygon points="${cx},${cy - 3.5} ${cx + 3.0},${cy - 1.75} ${cx + 3.0},${cy + 1.75} ${cx},${cy + 3.5} ${cx - 3.0},${cy + 1.75} ${cx - 3.0},${cy - 1.75}" stroke-width="0.075"/>
+          <polyline points="${cx - 3.0},${cy - 1.75} ${cx},${cy} ${cx + 3.0},${cy - 1.75}" stroke-width="0.06"/>
+          <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy + 3.5}" stroke-width="0.06"/>
+        </g>
+      `;
+    }
+
+    if (mode === "notes") {
+      const x0 = 4.6;
+      const x1 = 19.4;
+      let y = yTop + 1.8;
+      const checks = [
+        { done: true, text: "CALIBRATE HOMOG. GRID" },
+        { done: true, text: "VERIFY 1.5c QUIET ZONE" },
+        { done: false, text: "CAPTURE DESK SNAPSHOT" },
+        { done: false, text: "PRINT ARCHIVE COPY" },
+      ];
+      let out = `<g fill="#000" stroke="#000">`;
+      for (const item of checks) {
+        out += `<rect x="${x0}" y="${y - 0.62}" width="0.72" height="0.72" fill="none" stroke-width="0.075"/>`;
+        if (item.done) {
+          out += `<path d="M${x0 + 0.14} ${y - 0.25}L${x0 + 0.32} ${y - 0.06}L${x0 + 0.62} ${y - 0.50}" fill="none" stroke-width="0.095"/>`;
+        }
+        out += `<text x="${x0 + 1.25}" y="${y}" stroke="none" font-family="${FONT_MONO}" font-size="0.60" font-weight="500">${item.text}</text>`;
+        y += 1.55;
+      }
+      y += 0.8;
+      while (y < yBot - 1.2) {
+        out += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke-width="0.04" stroke-dasharray="0.14 0.24"/>`;
+        y += 1.55;
+      }
+      out += `</g>`;
+      return out;
+    }
+
+    return "";
+  }
+
+  /* =========================================================================
+   * 5. GRID Card UI (Selected Design)
+   *    - Square corners, zero decorative lines
+   *    - Exact 2.60 x 2.60 cell (10.11 x 10.11 mm) white square icon-only buttons
+   *    - Top bar: blank handwritten title zone (left) + Clear trash bin (right)
+   *    - Bottom bar: Capture + Print (left), bare card ID number (right)
+   * ========================================================================= */
+  function wrapSquareButton(action, id, x, y, size, innerSvg, label) {
+    return `
+      <g class="card-btn" data-action="${action}" data-id="${id}"
+         role="button" tabindex="0" aria-label="${label} (Card ${id})">
+        ${innerSvg}
+        <rect class="hit-halo" x="${x}" y="${y}" width="${size}" height="${size}" fill="none" stroke="none" stroke-width="0.14"/>
+      </g>
+    `;
+  }
+
+  function renderGridCard({ id, contentMode }) {
+    const x0 = SAFE_X, y0 = SAFE_Y, w = SAFE_W, h = SAFE_H;
+    const x1 = SAFE_X2, y1 = SAFE_Y2;
+    const s = 2.60;      // 2.60 cells = 10.11 mm exact square button
+    const sw = 0.12;     // 0.47 mm (~1.33 pt) crisp uniform structural grid line
+    const topY = y0 + s; // 6.10
+    const botY = y1 - s; // 25.90
+    const iconS = 1.42;  // 5.52 mm bold print-legible icon
+
+    // Top-right Clear square (trash bin, white background)
+    const cx = x1 - s;
+    const clearSvg = `
+      <g>
+        <rect x="${cx}" y="${y0}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconTrash(cx + s / 2, y0 + s / 2, iconS, "#000")}
+      </g>
+    `;
+
+    // Bottom-left Capture square (white background)
+    const capSvg = `
+      <g>
+        <rect x="${x0}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconCapture(x0 + s / 2, botY + s / 2, iconS, "#000")}
+      </g>
+    `;
+
+    // Bottom-left #2 Print square (white background)
+    const px = x0 + s;
+    const prtSvg = `
+      <g>
+        <rect x="${px}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconPrint(px + s / 2, botY + s / 2, iconS, "#000", "#fff")}
+      </g>
+    `;
+
+    return `
+      <!-- Outer structural square frame -->
+      <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+      <!-- Structural bar dividers -->
+      <line x1="${x0}" y1="${topY}" x2="${x1}" y2="${topY}" stroke="#000" stroke-width="${sw}"/>
+      <line x1="${x0}" y1="${botY}" x2="${x1}" y2="${botY}" stroke="#000" stroke-width="${sw}"/>
+
+      <!-- Middle workspace sample (top-left title area stays pure blank paper) -->
+      ${workspaceSample(contentMode, topY + 0.3, botY - 0.3)}
+
+      <!-- Bottom-right card ID number (number only) -->
+      <text x="${x1 - 0.72}" y="${botY + s / 2 + 0.36}" text-anchor="end" fill="#000"
+        font-family="${FONT_MONO}" font-size="1.05" font-weight="600">${id}</text>
+
+      <!-- Square icon-only buttons -->
+      ${wrapSquareButton("clear", id, cx, y0, s, clearSvg, "Clear")}
+      ${wrapSquareButton("capture", id, x0, botY, s, capSvg, "Capture")}
+      ${wrapSquareButton("print", id, px, botY, s, prtSvg, "Print")}
+    `;
+  }
+
+  /* =========================================================================
+   * 6. Screen-Only Overlays (Quiet Zones & Physical Dimensions in mm)
+   * ========================================================================= */
+  function quietZoneOverlay() {
+    return `
+      <g class="screen-overlay" pointer-events="none">
+        <!-- Outer quiet zone (1.5c outside 0..24 x 0..32 — flush with A6 L/R trim edges) -->
+        <path fill="rgba(0, 118, 255, 0.13)" fill-rule="evenodd"
+          d="M${-QUIET} ${-QUIET}H${GRID_W + QUIET}V${GRID_H + QUIET}H${-QUIET}Z M0 0H${GRID_W}V${GRID_H}H0Z"/>
+        <rect x="${-QUIET}" y="${-QUIET}" width="${FOOT_W}" height="${FOOT_H}"
+          fill="none" stroke="#0066ff" stroke-width="0.065" stroke-dasharray="0.30 0.22"/>
+
+        <!-- Inner quiet zone (1.5c inside 2..22 x 2..30) -->
+        <path fill="rgba(220, 38, 38, 0.13)" fill-rule="evenodd"
+          d="M2 2H${GRID_W - 2}V${GRID_H - 2}H2Z M${SAFE_X} ${SAFE_Y}H${SAFE_X2}V${SAFE_Y2}H${SAFE_X}Z"/>
+        <rect x="${SAFE_X}" y="${SAFE_Y}" width="${SAFE_W}" height="${SAFE_H}"
+          fill="none" stroke="#dc2626" stroke-width="0.07" stroke-dasharray="0.28 0.20"/>
+
+        <circle cx="12.0" cy="-0.5" r="0.15" fill="#0066ff"/>
+        <circle cx="12.0" cy="2.5" r="0.15" fill="#dc2626"/>
+
+        <text x="12.0" y="${GRID_H + QUIET - 0.48}" text-anchor="middle" fill="#0055cc"
+          font-family="${FONT_MONO}" font-size="0.50" font-weight="700">OUTER QUIET 1.5c (5.6 mm · FLUSH TO CUT)</text>
+        <text x="12.0" y="${SAFE_Y - 0.42}" text-anchor="middle" fill="#b91c1c"
+          font-family="${FONT_MONO}" font-size="0.50" font-weight="700">INNER QUIET 1.5c · SAFE 64.0 × 94.1 mm</text>
+      </g>
+    `;
+  }
+
+  function cardDimensionOverlay() {
+    // Drawn in mm inside a 101.6 x 131.7 mm card (flush to outer quiet zone)
+    const sx0 = MARKER_OX + SAFE_X * CELL;
+    const sy0 = MARKER_OY + SAFE_Y * CELL;
+    const sw = SAFE_W * CELL;
+    const sh = SAFE_H * CELL;
+    const titleW = (SAFE_W - 2.60) * CELL;
+    const barH = 2.60 * CELL;
+
+    return `
+      <g class="screen-overlay" pointer-events="none" font-family="${FONT_MONO}" font-size="2.4" font-weight="700">
+        <!-- Exact outer quiet-zone cut boundary -->
+        <rect x="0.22" y="0.22" width="${CARD_W - 0.44}" height="${CARD_H - 0.44}"
+          fill="none" stroke="#16a34a" stroke-width="0.35" stroke-dasharray="1.8 1.4"/>
+
+        <!-- Top trim width callout -->
+        <rect x="${CARD_W / 2 - 22}" y="1.1" width="44" height="3.5" fill="rgba(255,255,255,0.94)" stroke="#15803d" stroke-width="0.20"/>
+        <text x="${CARD_W / 2}" y="3.7" text-anchor="middle" fill="#15803d">101.6 mm (4.00″)</text>
+
+        <!-- Right height callout -->
+        <g transform="translate(${CARD_W - 2.7} ${CARD_H / 2}) rotate(90)">
+          <rect x="-21" y="-1.75" width="42" height="3.5" fill="rgba(255,255,255,0.94)" stroke="#15803d" stroke-width="0.20"/>
+          <text x="0" y="0.85" text-anchor="middle" fill="#15803d">131.7 mm (5.19″)</text>
+        </g>
+
+        <!-- Title zone callout -->
+        <rect x="${sx0 + 1.8}" y="${sy0 + 2.0}" width="${titleW - 3.6}" height="${barH - 4.0}"
+          fill="rgba(255,255,255,0.9)" stroke="#7c3aed" stroke-width="0.22" stroke-dasharray="1.0 0.8"/>
+        <text x="${sx0 + titleW / 2}" y="${sy0 + barH / 2 + 0.85}" text-anchor="middle" fill="#6d28d9" font-size="2.0">TITLE ZONE (54 × 10 mm)</text>
+
+        <!-- Safe interior callout -->
+        <rect x="${sx0 + sw / 2 - 21}" y="${sy0 + sh / 2 - 2.3}" width="42" height="4.6"
+          fill="rgba(255,255,255,0.94)" stroke="#b91c1c" stroke-width="0.22"/>
+        <text x="${sx0 + sw / 2}" y="${sy0 + sh / 2 + 0.85}" text-anchor="middle" fill="#b91c1c">SAFE 64.0 × 94.1 mm</text>
+      </g>
+    `;
+  }
+
+  function sheetDimensionOverlay() {
+    const xL = PACK_OX;
+    const yT = PACK_OY;
+
+    return `
+      <g class="screen-overlay" pointer-events="none" font-family="${FONT_MONO}" font-size="2.9" font-weight="700">
+        <rect x="${xL}" y="${yT}" width="${PACK_W}" height="${PACK_H}"
+          fill="none" stroke="#16a34a" stroke-width="0.35" stroke-dasharray="2.2 1.6"/>
+        <rect x="${PAGE_W / 2 - 42}" y="1.6" width="84" height="4.6" fill="#fff" stroke="#15803d" stroke-width="0.22"/>
+        <text x="${PAGE_W / 2}" y="4.9" text-anchor="middle" fill="#15803d">4-UP PACKED 203.2 × 263.4 mm · CENTERED</text>
+        <text x="${PAGE_W / 2}" y="${PAGE_H - 2.1}" text-anchor="middle" fill="#15803d" font-size="2.6">
+          SHEET MARGINS: 6.35 mm L/R · 8.00 mm T/B · CUTS FLUSH TO QUIET ZONE
+        </text>
+      </g>
+    `;
+  }
+
+  /* =========================================================================
+   * 7. Card & Centered 3-Up A6 US Letter Compositors (in exact mm)
+   * ========================================================================= */
+  function buildCardLocalSvg({ id, contentMode, showGuides, showDims, isPrint }) {
+    return `
+      <g transform="translate(${MARKER_OX} ${MARKER_OY}) scale(${CELL})">
+        <path d="${markerPath(id)}" fill="#000"/>
+        ${renderGridCard({ id, contentMode: isPrint ? "blank" : contentMode })}
+        ${!isPrint && showGuides ? quietZoneOverlay() : ""}
+      </g>
+      ${!isPrint && showDims ? cardDimensionOverlay() : ""}
+    `;
+  }
+
+  function renderSingleCardSvg({ id, contentMode, showGuides, showDims }) {
+    return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CARD_W} ${CARD_H}" preserveAspectRatio="xMidYMid meet">
+        <rect width="${CARD_W}" height="${CARD_H}" fill="#fff"/>
+        ${buildCardLocalSvg({ id, contentMode, showGuides, showDims, isPrint: false })}
+      </svg>
+    `;
+  }
+
+  /**
+   * Precision crop marks immediately outside the 2x2 outer quiet-zone boundary
+   * + center cross where all 4 cards meet.
+   */
+  function cropMarksSvg() {
+    const sw = 0.16; // ~0.45 pt
+    const gap = 1.0;
+    const lenV = 4.2;
+    const lenH = 3.6;
+    const c = 2.2;
+
+    const xL = PACK_OX;          // 6.35
+    const xM = PACK_OX + CARD_W; // 107.95
+    const xR = PACK_OX + PACK_W; // 209.55
+    const yT = PACK_OY;          // 8.00
+    const yM = PACK_OY + CARD_H; // 139.70
+    const yB = PACK_OY + PACK_H; // 271.40
+
+    const d = [
+      // Top & bottom vertical cut ticks (in 8.0 mm top/bottom sheet margins)
+      `M${xL} ${yT - gap}V${yT - gap - lenV}`,
+      `M${xM} ${yT - gap}V${yT - gap - lenV}`,
+      `M${xR} ${yT - gap}V${yT - gap - lenV}`,
+      `M${xL} ${yB + gap}V${yB + gap + lenV}`,
+      `M${xM} ${yB + gap}V${yB + gap + lenV}`,
+      `M${xR} ${yB + gap}V${yB + gap + lenV}`,
+
+      // Left & right horizontal cut ticks (in 6.35 mm left/right sheet margins)
+      `M${xL - gap} ${yT}H${xL - gap - lenH}`,
+      `M${xL - gap} ${yM}H${xL - gap - lenH}`,
+      `M${xL - gap} ${yB}H${xL - gap - lenH}`,
+      `M${xR + gap} ${yT}H${xR + gap + lenH}`,
+      `M${xR + gap} ${yM}H${xR + gap + lenH}`,
+      `M${xR + gap} ${yB}H${xR + gap + lenH}`,
+
+      // Center cross where all 4 quiet-zone cut boundaries meet
+      `M${xM - c} ${yM}H${xM + c}M${xM} ${yM - c}V${yM + c}`,
+    ];
+
+    return `<path d="${d.join("")}" stroke="#000" stroke-width="${sw}" fill="none"/>`;
+  }
+
+  function renderLetterSheetSvg({ startId, contentMode, showGuides, showDims, showCuts, isPrint }) {
+    const cards = SHEET_SLOTS.map((slot, i) => {
+      const id = Math.min(ID_MAX, startId + i);
+      return `
+        <g transform="translate(${slot.x} ${slot.y})">
+          ${buildCardLocalSvg({ id, contentMode, showGuides, showDims: false, isPrint })}
+        </g>
+      `;
+    }).join("");
+
+    // Subtle screen-only dashed trim lines immediately on the outer quiet-zone boundary
+    const screenTrims = !isPrint
+      ? `<g class="screen-overlay" stroke="rgba(0,0,0,0.22)" stroke-width="0.22" stroke-dasharray="1.8 1.5" fill="none">
+           ${SHEET_SLOTS.map((s) => `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"/>`).join("")}
+         </g>`
+      : "";
+
+    return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAGE_W} ${PAGE_H}" preserveAspectRatio="xMidYMid meet">
+        <rect width="${PAGE_W}" height="${PAGE_H}" fill="#fff"/>
+        ${screenTrims}
+        ${showCuts ? cropMarksSvg() : ""}
+        ${cards}
+        ${!isPrint && showDims ? sheetDimensionOverlay() : ""}
+      </svg>
+    `;
+  }
+
+  /* =========================================================================
+   * 8. Application State & Rendering
+   * ========================================================================= */
+  function clampStartId(raw) {
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) ? Math.max(ID_MIN, Math.min(ID_MAX - 3, n)) : 1;
+  }
+
+  const params = new URLSearchParams(location.search);
+  const state = {
+    contentMode: ["blank", "sketch", "notes"].includes(params.get("content")) ? params.get("content") : "blank",
+    startId: clampStartId(params.get("id") ?? "1"),
+    showGuides: params.get("guides") === "1",
+    showDims: params.get("dims") === "1",
+    showCuts: params.get("cuts") !== "0",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const letterSheet = $("letter-sheet");
+  const singleCard = $("single-card");
+  const printOutput = $("print-output");
+  const sheetIdsLabel = $("sheet-ids-label");
+  const contentSelect = $("content-mode");
+  const startIdInput = $("start-id");
+  const optGuides = $("opt-guides");
+  const optDims = $("opt-dims");
+  const optCuts = $("opt-cuts");
+  const eventDot = $("event-dot");
+  const eventText = $("event-text");
+
+  function render() {
+    const endId = Math.min(ID_MAX, state.startId + 3);
+    sheetIdsLabel.textContent = `215.9 × 279.4 mm · IDs ${state.startId}–${endId}`;
+
+    letterSheet.innerHTML = renderLetterSheetSvg({
+      startId: state.startId,
+      contentMode: state.contentMode,
+      showGuides: state.showGuides,
+      showDims: state.showDims,
+      showCuts: state.showCuts,
+      isPrint: false,
+    });
+
+    singleCard.innerHTML = renderSingleCardSvg({
+      id: state.startId,
+      contentMode: state.contentMode,
+      showGuides: state.showGuides,
+      showDims: state.showDims,
+    });
+
+    printOutput.innerHTML = renderLetterSheetSvg({
+      startId: state.startId,
+      contentMode: "blank",
+      showGuides: false,
+      showDims: false,
+      showCuts: state.showCuts,
+      isPrint: true,
+    });
+  }
+
+  function triggerCardAction(btnEl) {
+    const action = btnEl.dataset.action.toUpperCase();
+    const id = btnEl.dataset.id;
+
+    btnEl.classList.add("is-active");
+    setTimeout(() => btnEl.classList.remove("is-active"), 220);
+
+    eventDot.classList.add("pulse");
+    setTimeout(() => eventDot.classList.remove("pulse"), 180);
+    eventText.innerHTML = `<strong>CARD ${id}</strong> · GRID 4-UP → <strong>${action}</strong> triggered`;
+  }
+
+  document.addEventListener("click", (e) => {
+    const cardBtn = e.target.closest(".card-btn");
+    if (cardBtn) triggerCardAction(cardBtn);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".card-btn")) {
+      e.preventDefault();
+      triggerCardAction(e.target.closest(".card-btn"));
+    }
+  });
+
+  contentSelect.addEventListener("change", () => { state.contentMode = contentSelect.value; render(); });
+  startIdInput.addEventListener("input", () => { state.startId = clampStartId(startIdInput.value); render(); });
+  optGuides.addEventListener("change", () => { state.showGuides = optGuides.checked; render(); });
+  optDims.addEventListener("change", () => { state.showDims = optDims.checked; render(); });
+  optCuts.addEventListener("change", () => { state.showCuts = optCuts.checked; render(); });
+  $("btn-print").addEventListener("click", () => window.print());
+
+  contentSelect.value = state.contentMode;
+  startIdInput.value = String(state.startId);
+  optGuides.checked = state.showGuides;
+  optDims.checked = state.showDims;
+  optCuts.checked = state.showCuts;
+
+  render();
+})();
+</script>
+</body>
+</html>
