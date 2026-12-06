@@ -498,7 +498,8 @@
           <tr><td>Fiducial grid / cell</td><td>24 × 32 · 3.76 mm/cell</td></tr>
           <tr><td>Outer &amp; inner quiet zone</td><td>5.64 mm (1.5c)</td></tr>
           <tr><td>Safe UI frame</td><td>64.0 × 94.1 mm (17 × 25c)</td></tr>
-          <tr><td>Title area (top-left)</td><td>54.2 × 9.8 mm (blank)</td></tr>
+          <tr><td>Ink swatch (top-left)</td><td>Ø 5.9 mm circle (pen-fill)</td></tr>
+          <tr><td>Title area (top center)</td><td>44.4 × 9.8 mm (blank)</td></tr>
           <tr><td>Square icon buttons</td><td>9.8 × 9.8 mm (2.6 × 2.6c)</td></tr>
         </table>
         <p class="packing-note">
@@ -798,6 +799,11 @@
     const botY = y1 - s; // 25.90
     const iconS = 1.42;  // 5.52 mm bold print-legible icon
 
+    // Top-left ink-color swatch circle (user fills with pen for AI ink-color detection)
+    const swatchCx = x0 + s / 2;
+    const swatchCy = y0 + s / 2;
+    const swatchR = 0.78; // diameter 1.56c = 5.87 mm
+
     // Top-right Clear square (trash bin, white background)
     const cx = x1 - s;
     const clearSvg = `
@@ -831,7 +837,10 @@
       <line x1="${x0}" y1="${topY}" x2="${x1}" y2="${topY}" stroke="#000" stroke-width="${sw}"/>
       <line x1="${x0}" y1="${botY}" x2="${x1}" y2="${botY}" stroke="#000" stroke-width="${sw}"/>
 
-      <!-- Middle workspace sample (top-left title area stays pure blank paper) -->
+      <!-- Top-left pen-fill ink color swatch circle -->
+      <circle cx="${swatchCx}" cy="${swatchCy}" r="${swatchR}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+
+      <!-- Middle workspace sample (top bar title area stays pure blank paper) -->
       ${workspaceSample(contentMode, topY + 0.3, botY - 0.3)}
 
       <!-- Bottom-right card ID number (number only) -->
@@ -880,8 +889,9 @@
     const sy0 = MARKER_OY + SAFE_Y * CELL;
     const sw = SAFE_W * CELL;
     const sh = SAFE_H * CELL;
-    const titleW = (SAFE_W - 2.60) * CELL;
     const barH = 2.60 * CELL;
+    const titleX = sx0 + barH;
+    const titleW = (SAFE_W - 2 * 2.60) * CELL;
 
     return `
       <g class="screen-overlay" pointer-events="none" font-family="${FONT_MONO}" font-size="2.4" font-weight="700">
@@ -900,9 +910,9 @@
         </g>
 
         <!-- Title zone callout -->
-        <rect x="${sx0 + 1.8}" y="${sy0 + 2.0}" width="${titleW - 3.6}" height="${barH - 4.0}"
+        <rect x="${titleX + 1.2}" y="${sy0 + 2.0}" width="${titleW - 2.4}" height="${barH - 4.0}"
           fill="rgba(255,255,255,0.9)" stroke="#7c3aed" stroke-width="0.22" stroke-dasharray="1.0 0.8"/>
-        <text x="${sx0 + titleW / 2}" y="${sy0 + barH / 2 + 0.85}" text-anchor="middle" fill="#6d28d9" font-size="2.0">TITLE ZONE (54 × 10 mm)</text>
+        <text x="${titleX + titleW / 2}" y="${sy0 + barH / 2 + 0.85}" text-anchor="middle" fill="#6d28d9" font-size="2.0">TITLE (44 × 10 mm)</text>
 
         <!-- Safe interior callout -->
         <rect x="${sx0 + sw / 2 - 21}" y="${sy0 + sh / 2 - 2.3}" width="42" height="4.6"
