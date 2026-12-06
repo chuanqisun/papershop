@@ -11,7 +11,7 @@
  */
 
 import { FrameGrabber, type GrabResult, listCameras, loadTracker, openCamera } from "../cv/browser.ts";
-import { HAND_CONNECTIONS, type HandDetection, type HandFrameResult, HandTracker } from "../cv/hand.ts";
+import { type HandDetection, type HandFrameResult, HandTracker } from "../cv/hand.ts";
 import defaultIntrinsics from "../cv/intrinsics.json";
 import { type CameraIntrinsics, type Marker, type MarkerTracker, type ResolvedCamera, resolveCamera } from "../cv/tracker.ts";
 import {
@@ -910,48 +910,21 @@ function drawCardUiTopDown(
 }
 
 function drawHandsTopDown(hands: readonly HandDetection[], cam: ResolvedCamera, view: DeskPlaneView): void {
-  const showSkeleton = showHandsCb.checked;
+  if (!showHandsCb.checked) return;
   ctx.save();
   for (const hand of hands) {
-    const pts = hand.pixels.map((p) => {
-      const mm = rawPixelToDeskMm(view, cam, p.x, p.y);
-      return mm ? deskMmToScreen(view, mm[0], mm[1]) : null;
-    });
-
-    if (showSkeleton) {
-      ctx.strokeStyle = "rgba(0, 220, 255, 0.72)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      for (const [a, b] of HAND_CONNECTIONS) {
-        const pa = pts[a];
-        const pb = pts[b];
-        if (!pa || !pb) continue;
-        ctx.moveTo(pa[0], pa[1]);
-        ctx.lineTo(pb[0], pb[1]);
-      }
-      ctx.stroke();
-
-      ctx.fillStyle = "rgba(0, 220, 255, 0.75)";
-      for (const p of pts) {
-        if (!p) continue;
-        ctx.beginPath();
-        ctx.arc(p[0], p[1], 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    const tip = pts[8];
-    if (tip) {
-      ctx.strokeStyle = "#00e5ff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(tip[0], tip[1], 9, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "#00e5ff";
-      ctx.beginPath();
-      ctx.arc(tip[0], tip[1], 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const mm = rawPixelToDeskMm(view, cam, hand.indexTip.x, hand.indexTip.y);
+    if (!mm) continue;
+    const tip = deskMmToScreen(view, mm[0], mm[1]);
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(tip[0], tip[1], 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#00e5ff";
+    ctx.beginPath();
+    ctx.arc(tip[0], tip[1], 2.8, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
