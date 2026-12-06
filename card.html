@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Paper Card CV UI</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 10px;
+        font:
+          13px system-ui,
+          sans-serif;
+        background: #ddd;
+        color: #111;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      input[type="number"] {
+        width: 72px;
+      }
+      #stats {
+        font:
+          12px ui-monospace,
+          monospace;
+        margin-bottom: 8px;
+      }
+      #error {
+        color: #b00;
+        font-weight: 600;
+      }
+      #main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        gap: 12px;
+        align-items: start;
+      }
+      @media (max-width: 960px) {
+        #main {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        background: #000;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      }
+      .panel {
+        background: #fff;
+        border: 1px solid #bbb;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 10px;
+        border-bottom: 1px solid #ccc;
+        font:
+          600 12px ui-monospace,
+          monospace;
+        text-transform: uppercase;
+      }
+      .panel-note {
+        margin: 0;
+        padding: 6px 10px;
+        border-bottom: 1px solid #eee;
+        font-size: 12px;
+        color: #555;
+      }
+      #events {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        max-height: 480px;
+        overflow-y: auto;
+        font:
+          12px/1.6 ui-monospace,
+          monospace;
+      }
+      #events:empty::after {
+        content: "Hover index finger on a card button for >1000 ms...";
+        display: block;
+        padding: 10px;
+        color: #777;
+      }
+      #events li {
+        padding: 5px 10px;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .ev-time {
+        color: #777;
+      }
+      .ev-card {
+        font-weight: 700;
+      }
+      .ev-btn {
+        background: #111;
+        color: #fff;
+        padding: 1px 5px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .ev-hand {
+        margin-left: auto;
+        color: #555;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <label>Camera <select id="camera"></select></label>
+      <label>
+        Resolution
+        <select id="resolution">
+          <option value="640x480">640 × 480</option>
+          <option value="1280x720" selected>1280 × 720</option>
+          <option value="1920x1080">1920 × 1080</option>
+        </select>
+      </label>
+      <label>
+        Card
+        <select id="cell">
+          <option value="3.76" selected>4-up Card (cell 3.76 mm)</option>
+          <option value="3.34">Quad Letter (cell 3.34 mm)</option>
+          <option value="4.52">Half Letter (cell 4.52 mm)</option>
+          <option value="7.34">Full Letter (cell 7.34 mm)</option>
+        </select>
+      </label>
+      <label>Ids &lt; <input id="ids" type="number" min="4" max="4096" value="128" /></label>
+      <label>Dwell (ms) <input id="dwell" type="number" min="100" max="5000" step="100" value="1000" /></label>
+      <label><input id="showHands" type="checkbox" checked /> Hand skeleton</label>
+      <button id="toggle">Start</button>
+      <span id="error"></span>
+    </div>
+    <div id="stats">idle</div>
+    <div id="main">
+      <canvas id="view" width="640" height="360"></canvas>
+      <aside class="panel">
+        <div class="panel-head">
+          <span>Triggered Events</span>
+          <button id="clearLog" type="button">Clear</button>
+        </div>
+        <p class="panel-note">Events are placeholders (no-op handlers) triggered when index tip dwells &gt;1000 ms.</p>
+        <ul id="events"></ul>
+      </aside>
+    </div>
+    <video id="video" playsinline muted hidden></video>
+    <script type="module" src="/src/card/app.ts"></script>
+  </body>
+</html>
