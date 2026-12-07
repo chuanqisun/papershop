@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Card UI Icon Sheet — Scan · Stamp · Overlay · Render · Delete · Maximize · Scale</title>
+<title>Card UI Icon Sheet — Scan · Stamp · Overlay · Render · Delete · Maximize · Scale · Programmable</title>
 <style>
   :root {
     --bg: #e7e7e3;
@@ -179,6 +179,10 @@
     gap: 12px;
   }
 
+  .options.cols-6 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
   .opt {
     appearance: none;
     text-align: left;
@@ -300,8 +304,9 @@
     padding: 11px 14px;
     border-bottom: 1px solid var(--line);
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
+    gap: 8px;
   }
 
   .preview-head h2 {
@@ -309,6 +314,33 @@
     font: 700 13px/1.1 var(--mono);
     letter-spacing: 0.08em;
     text-transform: uppercase;
+  }
+
+  .preview-toggle {
+    display: inline-flex;
+    border: 1px solid #111;
+    background: #fff;
+  }
+
+  .preview-toggle button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: 600 10px/1 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 5px 7px;
+    cursor: pointer;
+  }
+
+  .preview-toggle button + button {
+    border-left: 1px solid #111;
+  }
+
+  .preview-toggle button[aria-pressed="true"] {
+    background: #111;
+    color: #fff;
   }
 
   .preview-stage {
@@ -359,7 +391,8 @@
   }
 
   @media (max-width: 860px) {
-    .options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .options,
+    .options.cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -384,17 +417,21 @@
 
   <aside class="preview-pane">
     <div class="preview-head">
-      <h2>Reorganized Card</h2>
-      <span class="slot-tag">Live Preview</span>
+      <h2 id="preview-title">Global Menu Card</h2>
+      <div class="preview-toggle" role="group" aria-label="Preview card mode">
+        <button type="button" id="mode-std" aria-pressed="false">Standard</button>
+        <button type="button" id="mode-prog" aria-pressed="true">5× Prog</button>
+        <button type="button" id="mode-alpha" aria-pressed="false">A–E</button>
+      </div>
     </div>
     <div class="preview-stage">
       <div class="card-physical" id="card-preview"></div>
     </div>
     <div class="layout-map">
-      <div><span>Top Left</span><strong>Ink Swatch Circle</strong></div>
-      <div><span>Top Right</span><strong>Card ID (0)</strong></div>
-      <div><span>Bottom Left</span><strong id="map-bot-left">1A · 2A · 7A (Scale) · 4A</strong></div>
-      <div><span>Bottom Right</span><strong id="map-bot-right">5A (Delete)</strong></div>
+      <div><span>Top Left</span><strong>Ink Swatch Circle (tangent)</strong></div>
+      <div><span>Top Right</span><strong>Card ID (0, flush)</strong></div>
+      <div><span>Bottom Tray</span><strong id="map-bot-left">5× 8A (Programmable)</strong></div>
+      <div><span>Tray Layout</span><strong id="map-bot-right">5 equal · 0 gap · no borders</strong></div>
     </div>
   </aside>
 </main>
@@ -915,10 +952,151 @@
         },
       ],
     },
+    {
+      num: 8,
+      id: "programmable",
+      title: "Programmable Button",
+      slot: "Global Menu · 5× Bottom Tray",
+      desc: "Ultra-minimalist generic button marks for the 5 programmable slots on the Global Menu Card — dot, four corner brackets, and rounded-end dash.",
+      options: [
+        {
+          letter: "A",
+          name: "Minimalist Dot",
+          note: "Single pure geometric tactile pip — Braun / industrial synth minimalism, zero visual clutter.",
+          svg: (fg) => `
+            <g fill="${fg}" stroke="none">
+              <circle cx="8.0" cy="8.0" r="3.2"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Four Corner Brackets",
+          note: "Four crisp L-brackets framing an open programmable softkey aperture.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.6 5.0V1.6H5.0" stroke-width="1.5"/>
+              <path d="M11.0 1.6H14.4V5.0" stroke-width="1.5"/>
+              <path d="M14.4 11.0V14.4H11.0" stroke-width="1.5"/>
+              <path d="M5.0 14.4H1.6V11.0" stroke-width="1.5"/>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Short Thick Rounded Dash",
+          note: "Compact, chunky horizontal pill bar with rounded/routed stroke ends — tactile hardware key feel.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="round">
+              <line x1="4.4" y1="8.0" x2="11.6" y2="8.0" stroke-width="4.0"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Corner Brackets + Dot",
+          note: "Fine four-corner registration brackets anchored by a quiet precision center dot.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.6 4.6V1.6H4.6" stroke-width="1.35"/>
+              <path d="M11.4 1.6H14.4V4.6" stroke-width="1.35"/>
+              <path d="M14.4 11.4V14.4H11.4" stroke-width="1.35"/>
+              <path d="M4.6 14.4H1.6V11.4" stroke-width="1.35"/>
+              <circle cx="8.0" cy="8.0" r="1.7" fill="${fg}" stroke="none"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Corner Brackets + Thick Dash",
+          note: "Fine corner brackets framing a short, thick centered dash with rounded stroke ends.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.6 4.6V1.6H4.6" stroke-width="1.35"/>
+              <path d="M11.4 1.6H14.4V4.6" stroke-width="1.35"/>
+              <path d="M14.4 11.4V14.4H11.4" stroke-width="1.35"/>
+              <path d="M4.6 14.4H1.6V11.4" stroke-width="1.35"/>
+              <line x1="5.6" y1="8.0" x2="10.4" y2="8.0" stroke-width="3.0" stroke-linecap="round"/>
+            </g>`,
+        },
+      ],
+    },
+    {
+      num: 9,
+      id: "alphabet",
+      title: "Programmable Alphabet (A–E)",
+      slot: "Global Menu · A · B · C · D · E",
+      desc: "Explicitly labeled A, B, C, D, E programmable slots on the Global Menu Card — click any option to preview all 5 letters across the bottom tray.",
+      options: [
+        {
+          letter: "A",
+          name: "Bare Mono Glyph",
+          note: "Pure borderless bold monospace A–E — ultra-minimalist industrial typography with zero chrome.",
+          svg: (fg, _bg, ch = "A") => `
+            <text x="8.0" y="8.2" text-anchor="middle" dominant-baseline="central" fill="${fg}"
+              font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="11.2" font-weight="700">${ch}</text>`,
+        },
+        {
+          letter: "B",
+          name: "Inverted Keycap Square",
+          note: "Solid black square keycap with sharp white negative-space mono glyph — tactile macro pad aesthetic.",
+          svg: (fg, bg = "#fff", ch = "A") => `
+            <g>
+              <rect x="1.6" y="1.6" width="12.8" height="12.8" fill="${fg}"/>
+              <text x="8.0" y="8.3" text-anchor="middle" dominant-baseline="central" fill="${bg}"
+                font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="9.4" font-weight="700">${ch}</text>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Inverted Solid Dot",
+          note: "Solid black tactile circular button (extends the Dot motif) with crisp inverted white A–E inside.",
+          svg: (fg, bg = "#fff", ch = "A") => `
+            <g>
+              <circle cx="8.0" cy="8.0" r="6.8" fill="${fg}"/>
+              <text x="8.0" y="8.3" text-anchor="middle" dominant-baseline="central" fill="${bg}"
+                font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="9.0" font-weight="700">${ch}</text>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Precision Ring Glyph",
+          note: "Crisp monochrome circle ring framing bold mono A–E — echoes the top-left ink swatch circle.",
+          svg: (fg, _bg, ch = "A") => `
+            <g>
+              <circle cx="8.0" cy="8.0" r="6.6" fill="none" stroke="${fg}" stroke-width="1.35"/>
+              <text x="8.0" y="8.3" text-anchor="middle" dominant-baseline="central" fill="${fg}"
+                font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="8.8" font-weight="700">${ch}</text>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Bracketed Macro Glyph",
+          note: "Minimalist four-corner lock brackets framing bold mono A–E — precision HUD / avionics softkey.",
+          svg: (fg, _bg, ch = "A") => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.4 4.6V1.4H4.6" stroke-width="1.35"/>
+              <path d="M11.4 1.4H14.6V4.6" stroke-width="1.35"/>
+              <path d="M14.6 11.4V14.6H11.4" stroke-width="1.35"/>
+              <path d="M4.6 14.6H1.4V11.4" stroke-width="1.35"/>
+              <text x="8.0" y="8.3" text-anchor="middle" dominant-baseline="central" fill="${fg}" stroke="none"
+                font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="8.6" font-weight="700">${ch}</text>
+            </g>`,
+        },
+        {
+          letter: "F",
+          name: "Outlined Keycap Square",
+          note: "Crisp black square box outline on white background with bold black mono A–E inside.",
+          svg: (fg, bg = "#fff", ch = "A") => `
+            <g>
+              <rect x="1.6" y="1.6" width="12.8" height="12.8" fill="${bg}" stroke="${fg}" stroke-width="1.35"/>
+              <text x="8.0" y="8.3" text-anchor="middle" dominant-baseline="central" fill="${fg}"
+                font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="9.0" font-weight="700">${ch}</text>
+            </g>`,
+        },
+      ],
+    },
   ];
 
   // Current selection (default A for every row)
-  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A", 6: "A", 7: "A" };
+  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A", 6: "A", 7: "A", 8: "A", 9: "A" };
+  let previewMode = "prog"; // "std" | "prog" | "alpha"
 
   function getOption(num, letter) {
     const g = ICON_GROUPS.find((x) => x.num === num);
@@ -970,7 +1148,7 @@
             </div>
             <p class="group-desc">${g.desc}</p>
           </div>
-          <div class="options">${cardsHtml}</div>
+          <div class="options${g.options.length === 6 ? " cols-6" : ""}">${cardsHtml}</div>
         </article>
       `;
     }).join("");
@@ -999,78 +1177,113 @@
 
   const MARKER_SVG = buildMarkerRects();
 
-  function iconInCard(opt, cx, cy, s) {
+  function iconInCard(opt, cx, cy, s, ch) {
     const scale = s / 16;
-    return `<g transform="translate(${cx - s / 2} ${cy - s / 2}) scale(${scale})">${opt.svg("#000", "#fff")}</g>`;
+    return `<g transform="translate(${cx - s / 2} ${cy - s / 2}) scale(${scale})">${opt.svg("#000", "#fff", ch)}</g>`;
   }
 
   function renderCardPreview() {
     const x0 = 3.5, y0 = 3.5, w = 17.0, h = 25.0;
     const x1 = x0 + w, y1 = y0 + h;
-    const s = 2.60;
     const sw = 0.12;
-    const topY = y0 + s; // 6.10
-    const botY = y1 - s; // 25.90
-    const iconS = 1.42;
+    const swatchR = 0.78;
+    const swatchCx = x0 + swatchR + sw / 2; // 4.34
+    const swatchCy = y0 + swatchR + sw / 2; // 4.34
+    const iconVis = 2.0;
+    const btnPitch = (w - iconVis) / 4; // 3.75
+    const btnX0 = x0 - (btnPitch - iconVis) / 2; // 2.625
+    const iconCy = y1 - iconVis / 2; // 27.50
+    const iconS = 2.14;
 
     const scanOpt = getOption(1, picks[1]);
     const stampOpt = getOption(2, picks[2]);
     const scaleOpt = getOption(7, picks[7]);
     const renderOpt = getOption(4, picks[4]);
     const delOpt = getOption(5, picks[5]);
+    const progOpt = getOption(8, picks[8]);
+    const alphaOpt = getOption(9, picks[9]);
 
-    const botLeft = [
-      { x: x0 + 0 * s, opt: scanOpt },
-      { x: x0 + 1 * s, opt: stampOpt },
-      { x: x0 + 2 * s, opt: scaleOpt },
-      { x: x0 + 3 * s, opt: renderOpt },
-    ];
-    const delX = x1 - s;
-
-    const buttonsSvg = [
-      ...botLeft.map(
-        (b) => `
-          <rect x="${b.x}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-          ${iconInCard(b.opt, b.x + s / 2, botY + s / 2, iconS)}
-        `,
-      ),
-      `
-        <rect x="${delX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconInCard(delOpt, delX + s / 2, botY + s / 2, iconS)}
-      `,
-    ].join("");
+    const ALPHA_LETTERS = ["A", "B", "C", "D", "E"];
+    const buttonsSvg =
+      previewMode === "alpha"
+        ? ALPHA_LETTERS.map((ch, idx) => {
+            const cx = btnX0 + idx * btnPitch + btnPitch / 2;
+            return iconInCard(alphaOpt, cx, iconCy, iconS, ch);
+          }).join("")
+        : (previewMode === "prog"
+            ? [progOpt, progOpt, progOpt, progOpt, progOpt]
+            : [scanOpt, stampOpt, scaleOpt, renderOpt, delOpt]
+          )
+            .map((opt, idx) => {
+              const cx = btnX0 + idx * btnPitch + btnPitch / 2;
+              return iconInCard(opt, cx, iconCy, iconS);
+            })
+            .join("");
 
     document.getElementById("card-preview").innerHTML = `
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.5 -1.5 27 35">
         <rect x="-1.5" y="-1.5" width="27" height="35" fill="#fff"/>
         ${MARKER_SVG}
-        <!-- Outer structural frame -->
-        <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        <line x1="${x0}" y1="${topY}" x2="${x1}" y2="${topY}" stroke="#000" stroke-width="${sw}"/>
-        <line x1="${x0}" y1="${botY}" x2="${x1}" y2="${botY}" stroke="#000" stroke-width="${sw}"/>
 
-        <!-- Top Left: pen-fill ink swatch circle -->
-        <circle cx="${x0 + s / 2}" cy="${y0 + s / 2}" r="0.78" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        <!-- Top Left: pen-fill ink swatch circle (tangent to quiet zone) -->
+        <circle cx="${swatchCx}" cy="${swatchCy}" r="${swatchR}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
 
-        <!-- Top Right: bare card ID number -->
-        <text x="${x1 - 0.72}" y="${y0 + s / 2 + 0.36}" text-anchor="end" fill="#000"
+        <!-- Top Right: bare card ID number (flush right, same horizontal axis) -->
+        <text x="${x1}" y="${swatchCy + 0.37}" text-anchor="end" fill="#000"
           font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="1.05" font-weight="600">0</text>
 
-        <!-- Bottom Left (Scan, Stamp, Overlay, Render) + Bottom Right (Delete) -->
+        <!-- Bottom Tray: 5 gapless bare icons tangent to L/R/B quiet zones -->
         ${buttonsSvg}
       </svg>
     `;
 
-    const summary = `1${picks[1]} · 2${picks[2]} · 7${picks[7]} · 4${picks[4]} · 5${picks[5]}`;
+    const isStd = previewMode === "std";
+    const isProg = previewMode === "prog";
+    const isAlpha = previewMode === "alpha";
+    document.getElementById("preview-title").textContent = isAlpha
+      ? "Global Menu · A–E"
+      : isProg
+        ? "Global Menu Card"
+        : "Standard Card";
+    document.getElementById("mode-std").setAttribute("aria-pressed", String(isStd));
+    document.getElementById("mode-prog").setAttribute("aria-pressed", String(isProg));
+    document.getElementById("mode-alpha").setAttribute("aria-pressed", String(isAlpha));
+
+    const summary = isAlpha
+      ? `ALPHA A–E · 9${picks[9]} (${alphaOpt.name})`
+      : isProg
+        ? `PROG 5× 8${picks[8]} (${progOpt.name})`
+        : `1${picks[1]} · 2${picks[2]} · 7${picks[7]} · 4${picks[4]} · 5${picks[5]}`;
     document.getElementById("sel-code").textContent = summary;
-    document.getElementById("map-bot-left").textContent = `1${picks[1]} · 2${picks[2]} · 7${picks[7]} (Scale) · 4${picks[4]}`;
-    document.getElementById("map-bot-right").textContent = `5${picks[5]} (Delete)`;
+    document.getElementById("map-bot-left").textContent = isAlpha
+      ? `A · B · C · D · E (9${picks[9]})`
+      : isProg
+        ? `5× 8${picks[8]} (${progOpt.name})`
+        : `1${picks[1]} · 2${picks[2]} · 7${picks[7]} · 4${picks[4]} · 5${picks[5]}`;
+    document.getElementById("map-bot-right").textContent = "5 equal · 0 gap · no borders";
   }
+
+  document.getElementById("mode-std").addEventListener("click", () => {
+    previewMode = "std";
+    renderCardPreview();
+  });
+
+  document.getElementById("mode-prog").addEventListener("click", () => {
+    previewMode = "prog";
+    renderCardPreview();
+  });
+
+  document.getElementById("mode-alpha").addEventListener("click", () => {
+    previewMode = "alpha";
+    renderCardPreview();
+  });
 
   rowsEl.addEventListener("click", (e) => {
     const btn = e.target.closest(".opt");
     if (!btn) return;
-    picks[Number(btn.dataset.num)] = btn.dataset.letter;
+    const num = Number(btn.dataset.num);
+    picks[num] = btn.dataset.letter;
+    previewMode = num === 9 ? "alpha" : num === 8 ? "prog" : "std";
     renderRows();
     renderCardPreview();
   });

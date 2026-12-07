@@ -439,6 +439,8 @@
         <label><input id="opt-guides" type="checkbox"> Quiet zones</label>
         <label><input id="opt-dims" type="checkbox"> Dimensions</label>
         <label><input id="opt-cuts" type="checkbox" checked> Crop marks</label>
+        <label title="Print dashed trim/cut lines along every card edge"><input id="opt-cutlines" type="checkbox"> Cut lines</label>
+        <label title="Switch to the special Global Menu Card with 5 bracketed programmable buttons (A–E)"><input id="opt-programmable" type="checkbox"> Programmable</label>
       </div>
 
       <button type="button" class="btn-print" id="btn-print" title="Print exact 1:1 US Letter sheet with 4 centered cards">
@@ -481,7 +483,7 @@
     <!-- Right: Upright Single Card Inspection + Geometry Specs -->
     <article class="pane">
       <div class="pane-head">
-        <h2>Card Detail · GRID</h2>
+        <h2 id="card-detail-title">Card Detail · GRID</h2>
         <span class="pane-tag">101.6 × 131.7 mm · 27×35c</span>
       </div>
       <div class="stage">
@@ -732,6 +734,20 @@
     `;
   }
 
+  /* ---- Bracketed Letter Icon (A–E) for Programmable Global Menu Buttons (9E from docs/09-icon-sheet.html) ---- */
+  function iconProgLetter(ch) {
+    return (cx, cy, s, fg) => `
+      <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+        <path d="M1.4 4.6V1.4H4.6" stroke-width="1.35"/>
+        <path d="M11.4 1.4H14.6V4.6" stroke-width="1.35"/>
+        <path d="M14.6 11.4V14.6H11.4" stroke-width="1.35"/>
+        <path d="M4.6 14.6H1.4V11.4" stroke-width="1.35"/>
+        <text x="8.0" y="8.3" text-anchor="middle" dominant-baseline="central" fill="${fg}" stroke="none"
+          font-family="${FONT_MONO}" font-size="8.6" font-weight="700">${ch}</text>
+      </g>
+    `;
+  }
+
   /* =========================================================================
    * 4. Optional Workspace Sample Content (middle area only; top-left stays blank)
    * ========================================================================= */
@@ -829,19 +845,27 @@
     `;
   }
 
-  function renderGridCard({ id, contentMode }) {
+  function renderGridCard({ id, contentMode, programmable }) {
     const sw = BTN_SW;
     const botY = BOT_TRAY_TOP;
 
     // Exact 0..16 ink bounds per icon so each icon sits dead-centered in its 3.75 x 3.75c button,
-    // Scan touches SAFE_X (3.50), Layers touches SAFE_X2 (20.50), and all 5 touch SAFE_Y2 (28.50).
-    const btnSpecs = [
-      { action: "scan", label: "Scan", icon: iconScan, s: 16 / (8 - 0.275), maxY: 15.30 },
-      { action: "stamp", label: "Stamp", icon: iconStamp, s: 2.14, maxY: 14.90 },
-      { action: "scale", label: "Scale", icon: iconScale, s: 2.14, maxY: 14.90 },
-      { action: "render", label: "Render", icon: iconRender, s: 2.14, maxY: 15.325 },
-      { action: "layers", label: "Layers", icon: iconLayers, s: 16 / (16.05 - 8), maxY: 15.48 },
-    ];
+    // leftmost touches SAFE_X (3.50), rightmost touches SAFE_X2 (20.50), and all 5 touch SAFE_Y2 (28.50).
+    const btnSpecs = programmable
+      ? ["A", "B", "C", "D", "E"].map((ch) => ({
+          action: `prog-${ch.toLowerCase()}`,
+          label: `Programmable ${ch}`,
+          icon: iconProgLetter(ch),
+          s: 16 / 7.275,
+          maxY: 15.275,
+        }))
+      : [
+          { action: "scan", label: "Scan", icon: iconScan, s: 16 / (8 - 0.275), maxY: 15.30 },
+          { action: "stamp", label: "Stamp", icon: iconStamp, s: 2.14, maxY: 14.90 },
+          { action: "scale", label: "Scale", icon: iconScale, s: 2.14, maxY: 14.90 },
+          { action: "render", label: "Render", icon: iconRender, s: 2.14, maxY: 15.325 },
+          { action: "layers", label: "Layers", icon: iconLayers, s: 16 / (16.05 - 8), maxY: 15.48 },
+        ];
 
     const buttonsSvg = btnSpecs.map((spec, idx) => {
       const slotX = BTN_TRAY_X0 + idx * BTN_SIZE;
@@ -985,22 +1009,22 @@
   /* =========================================================================
    * 7. Card & Centered 3-Up A6 US Letter Compositors (in exact mm)
    * ========================================================================= */
-  function buildCardLocalSvg({ id, contentMode, showGuides, showDims, isPrint }) {
+  function buildCardLocalSvg({ id, contentMode, programmable, showGuides, showDims, isPrint }) {
     return `
       <g transform="translate(${MARKER_OX} ${MARKER_OY}) scale(${CELL})">
         <path d="${markerPath(id)}" fill="#000"/>
-        ${renderGridCard({ id, contentMode: isPrint ? "blank" : contentMode })}
+        ${renderGridCard({ id, contentMode: isPrint ? "blank" : contentMode, programmable })}
         ${!isPrint && showGuides ? quietZoneOverlay() : ""}
       </g>
       ${!isPrint && showDims ? cardDimensionOverlay() : ""}
     `;
   }
 
-  function renderSingleCardSvg({ id, contentMode, showGuides, showDims }) {
+  function renderSingleCardSvg({ id, contentMode, programmable, showGuides, showDims }) {
     return `
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CARD_W} ${CARD_H}" preserveAspectRatio="xMidYMid meet">
         <rect width="${CARD_W}" height="${CARD_H}" fill="#fff"/>
-        ${buildCardLocalSvg({ id, contentMode, showGuides, showDims, isPrint: false })}
+        ${buildCardLocalSvg({ id, contentMode, programmable, showGuides, showDims, isPrint: false })}
       </svg>
     `;
   }
@@ -1047,29 +1071,53 @@
     return `<path d="${d.join("")}" stroke="#000" stroke-width="${sw}" fill="none"/>`;
   }
 
-  function renderLetterSheetSvg({ startId, contentMode, showGuides, showDims, showCuts, isPrint }) {
+  /**
+   * Dashed trim/cut lines along all 3 vertical and 3 horizontal card edges (single path so shared
+   * interior seams never double-stroke).
+   */
+  function cutLinesSvg(printable) {
+    const xL = PACK_OX;
+    const xM = PACK_OX + CARD_W;
+    const xR = PACK_OX + PACK_W;
+    const yT = PACK_OY;
+    const yM = PACK_OY + CARD_H;
+    const yB = PACK_OY + PACK_H;
+    const d = [
+      `M${xL} ${yT}V${yB}`,
+      `M${xM} ${yT}V${yB}`,
+      `M${xR} ${yT}V${yB}`,
+      `M${xL} ${yT}H${xR}`,
+      `M${xL} ${yM}H${xR}`,
+      `M${xL} ${yB}H${xR}`,
+    ].join("");
+    if (printable) {
+      return `<path d="${d}" stroke="#555" stroke-width="0.22" stroke-dasharray="2.2 1.8" fill="none"/>`;
+    }
+    return `<path class="screen-overlay" d="${d}" stroke="rgba(0,0,0,0.20)" stroke-width="0.22" stroke-dasharray="1.8 1.5" fill="none"/>`;
+  }
+
+  function renderLetterSheetSvg({ startId, contentMode, programmable, showGuides, showDims, showCuts, showCutLines, isPrint }) {
     const cards = SHEET_SLOTS.map((slot, i) => {
       const id = Math.min(ID_MAX, startId + i);
       return `
         <g transform="translate(${slot.x} ${slot.y})">
-          ${buildCardLocalSvg({ id, contentMode, showGuides, showDims: false, isPrint })}
+          ${buildCardLocalSvg({ id, contentMode, programmable, showGuides, showDims: false, isPrint })}
         </g>
       `;
     }).join("");
 
-    // Subtle screen-only dashed trim lines immediately on the outer quiet-zone boundary
-    const screenTrims = !isPrint
-      ? `<g class="screen-overlay" stroke="rgba(0,0,0,0.22)" stroke-width="0.22" stroke-dasharray="1.8 1.5" fill="none">
-           ${SHEET_SLOTS.map((s) => `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"/>`).join("")}
-         </g>`
-      : "";
+    const trimLines = showCutLines
+      ? cutLinesSvg(true)
+      : !isPrint
+        ? cutLinesSvg(false)
+        : "";
 
     return `
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAGE_W} ${PAGE_H}" preserveAspectRatio="xMidYMid meet">
         <rect width="${PAGE_W}" height="${PAGE_H}" fill="#fff"/>
-        ${screenTrims}
-        ${showCuts ? cropMarksSvg() : ""}
         ${cards}
+        ${trimLines}
+        ${showCuts ? cropMarksSvg() : ""}
         ${!isPrint && showDims ? sheetDimensionOverlay() : ""}
       </svg>
     `;
@@ -1090,6 +1138,8 @@
     showGuides: params.get("guides") === "1",
     showDims: params.get("dims") === "1",
     showCuts: params.get("cuts") !== "0",
+    showCutLines: params.get("cutlines") === "1",
+    programmable: params.get("prog") === "1",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1097,30 +1147,39 @@
   const singleCard = $("single-card");
   const printOutput = $("print-output");
   const sheetIdsLabel = $("sheet-ids-label");
+  const cardDetailTitle = $("card-detail-title");
   const contentSelect = $("content-mode");
   const startIdInput = $("start-id");
   const optGuides = $("opt-guides");
   const optDims = $("opt-dims");
   const optCuts = $("opt-cuts");
+  const optCutLines = $("opt-cutlines");
+  const optProgrammable = $("opt-programmable");
   const eventDot = $("event-dot");
   const eventText = $("event-text");
 
   function render() {
     const endId = Math.min(ID_MAX, state.startId + 3);
-    sheetIdsLabel.textContent = `215.9 × 279.4 mm · IDs ${state.startId}–${endId}`;
+    sheetIdsLabel.textContent = state.programmable
+      ? `215.9 × 279.4 mm · GLOBAL MENU (A–E) · IDs ${state.startId}–${endId}`
+      : `215.9 × 279.4 mm · IDs ${state.startId}–${endId}`;
+    cardDetailTitle.textContent = state.programmable ? "Card Detail · GLOBAL MENU (A–E)" : "Card Detail · GRID";
 
     letterSheet.innerHTML = renderLetterSheetSvg({
       startId: state.startId,
       contentMode: state.contentMode,
+      programmable: state.programmable,
       showGuides: state.showGuides,
       showDims: state.showDims,
       showCuts: state.showCuts,
+      showCutLines: state.showCutLines,
       isPrint: false,
     });
 
     singleCard.innerHTML = renderSingleCardSvg({
       id: state.startId,
       contentMode: state.contentMode,
+      programmable: state.programmable,
       showGuides: state.showGuides,
       showDims: state.showDims,
     });
@@ -1128,9 +1187,11 @@
     printOutput.innerHTML = renderLetterSheetSvg({
       startId: state.startId,
       contentMode: "blank",
+      programmable: state.programmable,
       showGuides: false,
       showDims: false,
       showCuts: state.showCuts,
+      showCutLines: state.showCutLines,
       isPrint: true,
     });
   }
@@ -1144,7 +1205,8 @@
 
     eventDot.classList.add("pulse");
     setTimeout(() => eventDot.classList.remove("pulse"), 180);
-    eventText.innerHTML = `<strong>CARD ${id}</strong> · GRID 4-UP → <strong>${action}</strong> triggered`;
+    const kind = state.programmable ? "GLOBAL MENU" : "GRID 4-UP";
+    eventText.innerHTML = `<strong>CARD ${id}</strong> · ${kind} → <strong>${action}</strong> triggered`;
   }
 
   document.addEventListener("click", (e) => {
@@ -1164,6 +1226,8 @@
   optGuides.addEventListener("change", () => { state.showGuides = optGuides.checked; render(); });
   optDims.addEventListener("change", () => { state.showDims = optDims.checked; render(); });
   optCuts.addEventListener("change", () => { state.showCuts = optCuts.checked; render(); });
+  optCutLines.addEventListener("change", () => { state.showCutLines = optCutLines.checked; render(); });
+  optProgrammable.addEventListener("change", () => { state.programmable = optProgrammable.checked; render(); });
   $("btn-print").addEventListener("click", () => window.print());
 
   contentSelect.value = state.contentMode;
@@ -1171,6 +1235,8 @@
   optGuides.checked = state.showGuides;
   optDims.checked = state.showDims;
   optCuts.checked = state.showCuts;
+  optCutLines.checked = state.showCutLines;
+  optProgrammable.checked = state.programmable;
 
   render();
 })();
