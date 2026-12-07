@@ -203,6 +203,19 @@
         font-size: 10px;
         font-weight: 700;
       }
+      .api-key-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #falKey {
+        width: 170px;
+        font-family: ui-monospace, monospace;
+      }
+      #falKeyStatus {
+        font: 600 11px/1 ui-monospace, monospace;
+        color: #15803d;
+      }
       .ev-time {
         color: #777;
       }
@@ -247,6 +260,26 @@
       <label>Dwell (ms) <input id="dwell" type="number" min="100" max="5000" step="100" value="1000" /></label>
       <label><input id="showInk" type="checkbox" checked /> Ink overlay</label>
       <label><input id="showHands" type="checkbox" checked /> Index tip</label>
+      <span class="api-key-group">
+        <label for="falKey">fal.ai Key</label>
+        <input
+          id="falKey"
+          name="fal_api_key_no_autofill"
+          type="password"
+          placeholder="Paste fal.ai API key"
+          autocomplete="new-password"
+          spellcheck="false"
+          autocapitalize="off"
+          autocorrect="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          readonly
+        />
+        <button id="saveFalKey" type="button">Save Key</button>
+        <span id="falKeyStatus"></span>
+      </span>
       <button id="resetPlane" type="button">Reset plane</button>
       <button id="toggle">Start</button>
       <span id="error"></span>

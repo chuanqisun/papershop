@@ -704,10 +704,9 @@
   function iconScale(cx, cy, s, fg) {
     return `
       <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
-        <path d="M1.6 7.4V1.6H14.4V14.4H8.6" stroke-width="1.45" stroke-dasharray="2.4 1.9"/>
-        <rect x="1.6" y="9.2" width="5.2" height="5.2" fill="${fg}" stroke="none"/>
-        <polyline points="9.2,3.6 12.4,3.6 12.4,6.8" stroke-width="1.55"/>
-        <line x1="11.9" y1="4.1" x2="7.6" y2="8.4" stroke-width="1.55"/>
+        <polyline points="8.8,2.0 14.0,2.0 14.0,7.2" stroke-width="1.8"/>
+        <polyline points="7.2,14.0 2.0,14.0 2.0,8.8" stroke-width="1.8"/>
+        <line x1="2.6" y1="13.4" x2="13.4" y2="2.6" stroke-width="1.8"/>
       </g>
     `;
   }

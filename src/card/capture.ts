@@ -25,6 +25,9 @@ export type CaptureSession = {
   bbox: DeskBBox;
   /** The locked top-down desk view frozen for the duration of this capture. */
   lockedView: DeskPlaneView;
+  /** Optional snapshot of existing live pen ink on the card before scanning (for additive scanning). */
+  baseContent?: CapturedCardContent;
+  baseScale?: number;
 };
 
 export type DeskInkDrawable = {
@@ -35,6 +38,7 @@ export type DeskInkDrawable = {
   heightMm: number;
   rotation: number;
   scale: number;
+  pixelated?: boolean;
 };
 
 export type CapturedCardContent = {
@@ -47,6 +51,10 @@ export type CapturedCardContent = {
   heightMm: number;
   inkPixels: number;
   capturedAtMs: number;
+  /** When true, render with nearest-neighbor scaling (preserves crisp pixel-art edges). */
+  pixelated?: boolean;
+  /** Origin of this card content (scanned vs AI-rendered). */
+  kind?: "scanned" | "rendered";
 };
 
 /**
@@ -129,6 +137,7 @@ export function captureInkInBBox(
     const drawH = sh * scale;
 
     fctx.save();
+    fctx.imageSmoothingEnabled = !src.pixelated;
     fctx.translate(cxPx, cyPx);
     fctx.rotate(src.rotation);
     fctx.drawImage(src.canvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
@@ -195,5 +204,60 @@ export function captureInkInBBox(
     heightMm: th / scale,
     inkPixels,
     capturedAtMs: nowMs,
+    pixelated: sources.some((s) => s.pixelated),
+    kind: "scanned",
+  };
+}
+
+/**
+ * Additive scan compositor: draws `overlay` (newly scanned content at 1:1 apparent size)
+ * centered ABOVE `base` (existing card content at its apparent size `base.widthMm * baseScale`).
+ */
+export function compositeAdditiveContent(
+  markerId: number,
+  base: CapturedCardContent,
+  baseScale: number,
+  overlay: CapturedCardContent,
+  pxPerMm: number,
+  nowMs: number,
+): CapturedCardContent {
+  const baseW = base.widthMm * baseScale;
+  const baseH = base.heightMm * baseScale;
+  const outW = Math.max(baseW, overlay.widthMm);
+  const outH = Math.max(baseH, overlay.heightMm);
+
+  const targetScale = Math.max(2.5, pxPerMm);
+  const maxDim = Math.max(outW, outH) * targetScale;
+  const scale = maxDim > 2048 ? 2048 / Math.max(outW, outH) : targetScale;
+  const wPx = Math.max(1, Math.round(outW * scale));
+  const hPx = Math.max(1, Math.round(outH * scale));
+
+  const combined = document.createElement("canvas");
+  combined.width = wPx;
+  combined.height = hPx;
+  const cctx = combined.getContext("2d")!;
+
+  // 1. Existing card content (bottom layer)
+  const bwPx = baseW * scale;
+  const bhPx = baseH * scale;
+  cctx.imageSmoothingEnabled = !base.pixelated;
+  cctx.drawImage(base.canvas, (wPx - bwPx) * 0.5, (hPx - bhPx) * 0.5, bwPx, bhPx);
+
+  // 2. Newly scanned content (top layer — appears above existing content)
+  const owPx = overlay.widthMm * scale;
+  const ohPx = overlay.heightMm * scale;
+  cctx.imageSmoothingEnabled = !overlay.pixelated;
+  cctx.drawImage(overlay.canvas, (wPx - owPx) * 0.5, (hPx - ohPx) * 0.5, owPx, ohPx);
+
+  return {
+    markerId,
+    canvas: combined,
+    hex: overlay.hex,
+    widthMm: wPx / scale,
+    heightMm: hPx / scale,
+    inkPixels: base.inkPixels + overlay.inkPixels,
+    capturedAtMs: nowMs,
+    pixelated: Boolean(base.pixelated || overlay.pixelated),
+    kind: "scanned",
   };
 }

@@ -19,6 +19,7 @@ import {
   captureInkInBBox,
   type CaptureSession,
   cardWindowDeskBBox,
+  compositeAdditiveContent,
   type DeskInkDrawable,
   unionBBox,
 } from "./capture.ts";
@@ -44,6 +45,11 @@ import {
   pixelToMarkerCell,
 } from "./layout.ts";
 import {
+  loadSavedFalKey,
+  renderCardToPixelArt,
+  saveFalKey,
+} from "./render.ts";
+import {
   createScaleSession,
   SCALE_MIN,
   SCALE_REF_DIST_MM,
@@ -67,7 +73,7 @@ const cardEventHandlers: CardEventHandlers = {
     // Two-finger distance scaling & 1000 ms solo-hold reset are handled in the CV loop.
   },
   render(_event) {
-    // Placeholder: render action not implemented yet.
+    // FLUX.3 Klein pixel-art rendering is handled in the CV loop when the event fires.
   },
   delete(_event) {
     // Clearing assigned scanned content is handled in the CV loop when the event fires.
@@ -92,6 +98,10 @@ export type InkInstance = {
   rotation: number;
   /** Uniform scale multiplier (1.0 = physical 1:1 size). */
   scale: number;
+  /** Render with nearest-neighbor scaling to preserve crisp pixel-art edges. */
+  pixelated?: boolean;
+  /** Origin label for sidebar display. */
+  kind?: "ink" | "scanned" | "rendered";
 };
 
 /* ---- DOM ---- */
@@ -104,6 +114,9 @@ const idsIn = $<HTMLInputElement>("ids");
 const dwellIn = $<HTMLInputElement>("dwell");
 const showInkCb = $<HTMLInputElement>("showInk");
 const showHandsCb = $<HTMLInputElement>("showHands");
+const falKeyIn = $<HTMLInputElement>("falKey");
+const saveFalKeyBtn = $<HTMLButtonElement>("saveFalKey");
+const falKeyStatusEl = $("falKeyStatus");
 const resetPlaneBtn = $<HTMLButtonElement>("resetPlane");
 const toggleBtn = $<HTMLButtonElement>("toggle");
 const clearPrintsBtn = $<HTMLButtonElement>("clearPrints");
@@ -148,10 +161,54 @@ const cardInkLayers = new Map<number, CardInkLayer>();
 const printBursts = new Map<number, InkBurstAccumulator>();
 const capturedByCard = new Map<number, CapturedCardContent>();
 const scaleByCard = new Map<number, number>();
+const renderingCardIds = new Set<number>();
+const renderGeneration = new Map<number, number>();
 const printedInstances: InkInstance[] = [];
 let captureSession: CaptureSession | null = null;
 let scaleSession: ScaleSession | null = null;
 let nextPrintId = 1;
+
+function initFalKeyUi(): void {
+  const saved = loadSavedFalKey();
+  if (saved) {
+    falKeyIn.value = saved;
+    falKeyStatusEl.textContent = "saved";
+  }
+  // Keep readonly until user explicitly focuses/clicks to block password-manager autofill prompts.
+  const unlock = () => {
+    if (falKeyIn.readOnly) falKeyIn.readOnly = false;
+  };
+  falKeyIn.addEventListener("pointerdown", unlock);
+  falKeyIn.addEventListener("focus", unlock);
+  falKeyIn.addEventListener("input", () => {
+    falKeyStatusEl.textContent = "";
+  });
+
+  const commitKey = () => {
+    const val = falKeyIn.value.trim();
+    saveFalKey(val);
+    falKeyStatusEl.textContent = val ? "saved" : "cleared";
+    if (val && errorEl.textContent.includes("fal.ai")) errorEl.textContent = "";
+  };
+  saveFalKeyBtn.addEventListener("click", commitKey);
+  falKeyIn.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commitKey();
+      falKeyIn.blur();
+    }
+  });
+}
+
+function getActiveFalKey(): string {
+  return falKeyIn.value.trim() || loadSavedFalKey();
+}
+
+function bumpRenderGeneration(markerId: number): number {
+  const next = (renderGeneration.get(markerId) ?? 0) + 1;
+  renderGeneration.set(markerId, next);
+  return next;
+}
 
 function getCardScale(markerId: number): number {
   return scaleByCard.get(markerId) ?? 1;
@@ -229,6 +286,8 @@ function addPrintedCapturedInstance(
     heightMm: captured.heightMm,
     rotation: pose.rotation,
     scale: getCardScale(markerId),
+    pixelated: captured.pixelated,
+    kind: captured.kind ?? "scanned",
   });
   renderPrintsList();
 }
@@ -270,10 +329,12 @@ function renderPrintsList(): void {
   const items = [...printedInstances].reverse().map((inst) => {
     const li = document.createElement("li");
     const scaleSuffix = Math.abs(inst.scale - 1) >= 0.015 ? ` · ${inst.scale.toFixed(2)}×` : "";
+    const kindLabel =
+      inst.kind === "rendered" ? "pixel art" : inst.frameCount > 0 ? `${inst.frameCount}f` : "scanned";
     li.innerHTML =
       `<span class="swatch-box" style="background:${inst.hex}"></span>` +
       `<span class="ev-card">#${inst.id}</span>` +
-      `<span class="print-meta">card ${inst.markerId} · ${inst.frameCount > 0 ? `${inst.frameCount}f` : "captured"}${scaleSuffix}</span>`;
+      `<span class="print-meta">card ${inst.markerId} · ${kindLabel}${scaleSuffix}</span>`;
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn-del";
@@ -480,7 +541,12 @@ function renderCardsPanel(visibleIds: readonly number[]): void {
       const li = document.createElement("li");
       if (!visible.has(id)) li.className = "card-stale";
       const hex = st ? st.color.hex : "#ffffff";
-      const badge = cap ? `<span class="cap-badge">CAP</span>` : "";
+      const isRendering = renderingCardIds.has(id);
+      const badge = isRendering
+        ? `<span class="cap-badge" style="background:#d97706">RENDER…</span>`
+        : cap
+          ? `<span class="cap-badge">${cap.kind === "rendered" ? "PIXEL" : "SCAN"}</span>`
+          : "";
       const scaleBadge = Math.abs(sc - 1) >= 0.015 ? `<span class="scale-badge">${sc.toFixed(2)}×</span>` : "";
       const right = st ? `<span class="ink-rgb">${st.color.r},${st.color.g},${st.color.b}</span>` : "";
       li.innerHTML =
@@ -549,16 +615,23 @@ async function loop(): Promise<void> {
 
         const { events, active } = hover.update(samples, now);
 
-        // Burst-capture physical pen ink during Stamp hold (only for cards without scanned content).
+        // Burst-capture physical pen ink during Stamp or Render hold (only for cards without assigned content).
         const burstStartMs = hover.dwellMs * 0.5;
         const capturingPrintIds = new Set<number>();
         for (const st of active) {
-          if (st.button === "stamp" && !st.triggered && st.elapsedMs >= burstStartMs && !capturedByCard.has(st.markerId)) {
+          if (
+            (st.button === "stamp" || st.button === "render") &&
+            !st.triggered &&
+            st.elapsedMs >= burstStartMs &&
+            !capturedByCard.has(st.markerId)
+          ) {
             capturingPrintIds.add(st.markerId);
           }
         }
         for (const ev of events) {
-          if (ev.button === "stamp" && !capturedByCard.has(ev.markerId)) capturingPrintIds.add(ev.markerId);
+          if ((ev.button === "stamp" || ev.button === "render") && !capturedByCard.has(ev.markerId)) {
+            capturingPrintIds.add(ev.markerId);
+          }
         }
         for (const [id, acc] of printBursts) {
           if (!capturingPrintIds.has(id) && acc.frameCount > 0) acc.reset();
@@ -605,13 +678,37 @@ async function loop(): Promise<void> {
           }
         }
 
-        // 3. Fire triggered events (Scan starts scanning, Stamp stamps ink/scanned content, Delete wipes scanned content).
+        // 3. Fire triggered events (Scan, Stamp, Scale, Render, Delete).
         for (const ev of events) {
           if (ev.button === "scan") {
             const marker = markerById.get(ev.markerId);
             if (marker && !captureSession) {
               const initBox = cardWindowDeskBBox(view, marker.H);
               if (initBox) {
+                // Snapshot existing live hand-drawn ink if no assigned content exists yet (for additive scanning).
+                let baseContent: CapturedCardContent | undefined;
+                let baseScale: number | undefined;
+                if (!capturedByCard.has(ev.markerId)) {
+                  const layer = cardInkLayers.get(ev.markerId);
+                  const pose = cardCanvasDeskTransform(view, marker.H);
+                  if (layer && layer.inkPixels > 0 && pose) {
+                    const snap = document.createElement("canvas");
+                    snap.width = layer.canvas.width;
+                    snap.height = layer.canvas.height;
+                    snap.getContext("2d")!.drawImage(layer.canvas, 0, 0);
+                    baseContent = {
+                      markerId: ev.markerId,
+                      canvas: snap,
+                      hex: inkTracker.get(ev.markerId)?.color.hex ?? "#111111",
+                      widthMm: pose.widthMm,
+                      heightMm: pose.heightMm,
+                      inkPixels: layer.inkPixels,
+                      capturedAtMs: now,
+                      kind: "scanned",
+                    };
+                    baseScale = getCardScale(ev.markerId);
+                  }
+                }
                 captureSession = {
                   markerId: ev.markerId,
                   startedAtMs: now,
@@ -619,6 +716,8 @@ async function loop(): Promise<void> {
                   lastCardSeenMs: now,
                   bbox: initBox,
                   lockedView: view,
+                  baseContent,
+                  baseScale,
                 };
                 appendEventLog(ev, "SCAN START");
               }
@@ -629,7 +728,7 @@ async function loop(): Promise<void> {
             const captured = capturedByCard.get(ev.markerId);
             if (captured && marker) {
               addPrintedCapturedInstance(ev.markerId, captured, view, marker.H);
-              appendEventLog(ev, "SCANNED");
+              appendEventLog(ev, captured.kind === "rendered" ? "PIXEL ART" : "SCANNED");
             } else {
               const acc = printBursts.get(ev.markerId);
               const burst = acc?.finalize(inkExtractor);
@@ -647,14 +746,92 @@ async function loop(): Promise<void> {
               appendEventLog(ev, "SCALE START");
             }
             cardEventHandlers.scale(ev);
+          } else if (ev.button === "render") {
+            const marker = markerById.get(ev.markerId);
+            const apiKey = getActiveFalKey();
+            if (!apiKey) {
+              errorEl.textContent = "Enter and save your fal.ai API key in the toolbar before rendering.";
+              appendEventLog(ev, "NO API KEY");
+            } else if (marker && !renderingCardIds.has(ev.markerId)) {
+              let srcCanvas: HTMLCanvasElement | null = null;
+              let srcW = 0;
+              let srcH = 0;
+              const existing = capturedByCard.get(ev.markerId);
+              if (existing) {
+                srcCanvas = existing.canvas;
+                srcW = existing.widthMm;
+                srcH = existing.heightMm;
+              } else {
+                const pose = cardCanvasDeskTransform(view, marker.H);
+                const acc = printBursts.get(ev.markerId);
+                const burst = acc?.finalize(inkExtractor);
+                acc?.reset();
+                if (burst && burst.inkPixels > 0 && pose) {
+                  const c = document.createElement("canvas");
+                  c.width = burst.width;
+                  c.height = burst.height;
+                  const cctx = c.getContext("2d")!;
+                  const img = cctx.createImageData(burst.width, burst.height);
+                  img.data.set(burst.rgba);
+                  cctx.putImageData(img, 0, 0);
+                  srcCanvas = c;
+                  srcW = pose.widthMm;
+                  srcH = pose.heightMm;
+                } else {
+                  const layer = cardInkLayers.get(ev.markerId);
+                  if (layer && layer.inkPixels > 0 && pose) {
+                    const c = document.createElement("canvas");
+                    c.width = layer.canvas.width;
+                    c.height = layer.canvas.height;
+                    c.getContext("2d")!.drawImage(layer.canvas, 0, 0);
+                    srcCanvas = c;
+                    srcW = pose.widthMm;
+                    srcH = pose.heightMm;
+                  }
+                }
+              }
+
+              if (!srcCanvas || !(srcW > 1 && srcH > 1)) {
+                appendEventLog(ev, "NO INK");
+              } else {
+                const targetId = ev.markerId;
+                const gen = bumpRenderGeneration(targetId);
+                renderingCardIds.add(targetId);
+                errorEl.textContent = "";
+                appendEventLog(ev, "RENDERING…");
+                renderCardsPanel(grab.markers.map((m) => m.id));
+                void renderCardToPixelArt(targetId, srcCanvas, srcW, srcH, apiKey, performance.now())
+                  .then((rendered) => {
+                    if (renderGeneration.get(targetId) !== gen) return;
+                    capturedByCard.set(targetId, rendered);
+                    appendEventLog(
+                      { markerId: targetId, button: "render", hand: ev.hand, timestampMs: performance.now() },
+                      `PIXEL ${Math.round(rendered.widthMm)}×${Math.round(rendered.heightMm)}mm`,
+                    );
+                  })
+                  .catch((err) => {
+                    if (renderGeneration.get(targetId) !== gen) return;
+                    const msg = String((err as Error)?.message ?? err);
+                    errorEl.textContent = msg;
+                    appendEventLog(
+                      { markerId: targetId, button: "render", hand: ev.hand, timestampMs: performance.now() },
+                      "ERROR",
+                    );
+                  })
+                  .finally(() => {
+                    renderingCardIds.delete(targetId);
+                    renderCardsPanel(grab.markers.map((m) => m.id));
+                  });
+              }
+            }
+            cardEventHandlers.render(ev);
           } else if (ev.button === "delete") {
+            bumpRenderGeneration(ev.markerId);
+            renderingCardIds.delete(ev.markerId);
             const hadCap = capturedByCard.delete(ev.markerId);
             renderCardsPanel(grab.markers.map((m) => m.id));
-            appendEventLog(ev, hadCap ? "CLEARED SCAN" : ev.hand);
+            appendEventLog(ev, hadCap ? "CLEARED" : ev.hand);
             cardEventHandlers.delete(ev);
-          } else {
-            appendEventLog(ev);
-            cardEventHandlers[ev.button](ev);
           }
         }
 
@@ -694,6 +871,7 @@ async function loop(): Promise<void> {
                   heightMm: otherCap.heightMm,
                   rotation: otherPose.rotation,
                   scale: getCardScale(other.id),
+                  pixelated: otherCap.pixelated,
                 });
               } else {
                 const otherLayer = cardInkLayers.get(other.id);
@@ -713,13 +891,34 @@ async function loop(): Promise<void> {
 
             const result = captureInkInBBox(capId, captureSession.bbox, sources, captureSession.lockedView.pxPerMm, now);
             if (result) {
-              capturedByCard.set(capId, result);
-              // Keep scanned content at its exact 1:1 apparent size on the desk (do not inherit any prior scale-up).
-              scaleByCard.set(capId, 1);
-              appendEventLog(
-                { markerId: capId, button: "scan", hand: "Unknown", timestampMs: now },
-                `${Math.round(result.widthMm)}×${Math.round(result.heightMm)}mm`,
-              );
+              // Additive scanning: stack newly scanned object ABOVE existing content on the card.
+              const existingAssigned = capturedByCard.get(capId);
+              const base = existingAssigned ?? captureSession.baseContent;
+              const baseScale = existingAssigned ? getCardScale(capId) : (captureSession.baseScale ?? 1);
+              if (base) {
+                const combined = compositeAdditiveContent(
+                  capId,
+                  base,
+                  baseScale,
+                  result,
+                  captureSession.lockedView.pxPerMm,
+                  now,
+                );
+                capturedByCard.set(capId, combined);
+                scaleByCard.set(capId, 1);
+                appendEventLog(
+                  { markerId: capId, button: "scan", hand: "Unknown", timestampMs: now },
+                  `ADD ${Math.round(result.widthMm)}×${Math.round(result.heightMm)}mm`,
+                );
+              } else {
+                capturedByCard.set(capId, result);
+                // Keep scanned content at its exact 1:1 apparent size on the desk (do not inherit any prior scale-up).
+                scaleByCard.set(capId, 1);
+                appendEventLog(
+                  { markerId: capId, button: "scan", hand: "Unknown", timestampMs: now },
+                  `${Math.round(result.widthMm)}×${Math.round(result.heightMm)}mm`,
+                );
+              }
             } else {
               appendEventLog(
                 { markerId: capId, button: "scan", hand: "Unknown", timestampMs: now },
@@ -789,12 +988,14 @@ async function loop(): Promise<void> {
           lastStats = now;
           renderCardsPanel(grab.markers.map((m) => m.id));
           planeStatusEl.textContent = captureSession
-            ? `CAPTURE ACTIVE (card #${captureSession.markerId}) · perspective locked`
+            ? `SCAN ACTIVE (card #${captureSession.markerId}) · perspective locked`
             : scaleSession
               ? `SCALE ACTIVE (card #${scaleSession.markerId}) · ${scaleSession.currentScale.toFixed(2)}×${scaleSession.hadOtherFinger ? "" : " · hold alone 1s to reset"}`
-              : view.locked
-                ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
-                : "waiting for card pose (180° flat fallback)...";
+              : renderingCardIds.size > 0
+                ? `RENDERING PIXEL ART (card #${[...renderingCardIds].join(", #")}) via fal.ai…`
+                : view.locked
+                  ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
+                  : "waiting for card pose (180° flat fallback)...";
           statsEl.textContent =
             `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
             `marker ${win.markerAvg.toFixed(1)} ms | hand ${win.handAvg.toFixed(1)} ms (${handTracker.delegate}) | ` +
@@ -810,11 +1011,15 @@ async function loop(): Promise<void> {
 
 /* ---- Unified Top-Down Overlay Rendering (drawn above the rectified video feed) ---- */
 
-function drawInkInstance(view: DeskPlaneView, inst: Pick<InkInstance, "canvas" | "x" | "y" | "widthMm" | "heightMm" | "rotation" | "scale">): void {
+function drawInkInstance(
+  view: DeskPlaneView,
+  inst: Pick<InkInstance, "canvas" | "x" | "y" | "widthMm" | "heightMm" | "rotation" | "scale" | "pixelated">,
+): void {
   const [sx, sy] = deskMmToScreen(view, inst.x, inst.y);
   const wPx = inst.widthMm * view.pxPerMm * inst.scale;
   const hPx = inst.heightMm * view.pxPerMm * inst.scale;
   ctx.save();
+  ctx.imageSmoothingEnabled = !inst.pixelated;
   ctx.translate(sx, sy);
   ctx.rotate(inst.rotation);
   ctx.drawImage(inst.canvas, -wPx * 0.5, -hPx * 0.5, wPx, hPx);
@@ -880,22 +1085,31 @@ function drawCardUiTopDown(
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    // Compact card ID + live ink color pill (or CAPTURED indicator) + active scale badge
+    // Compact card ID + live ink color pill (or SCANNED / PIXEL ART / RENDERING indicator) + active scale badge
     const tx = Math.min(c0[0], c1[0], c2[0], c3[0]);
     const ty = Math.min(c0[1], c1[1], c2[1], c3[1]) - 18;
-    const hasCap = capturedByCard.has(marker.id);
+    const cap = capturedByCard.get(marker.id);
+    const isRendering = renderingCardIds.has(marker.id);
     const cardScale = getCardScale(marker.id);
     const showScaleBadge = Math.abs(cardScale - 1) >= 0.015;
     ctx.font = "bold 12px ui-monospace, monospace";
     const idText = `#${marker.id}`;
-    const baseW = hasCap ? 114 : ink ? 114 : 52;
+    const baseW = isRendering || cap || ink ? 114 : 52;
     const scaleW = showScaleBadge ? 48 : 0;
-    ctx.fillStyle = hasCap ? "rgba(0, 100, 185, 0.88)" : "rgba(0, 0, 0, 0.78)";
+    ctx.fillStyle = isRendering
+      ? "rgba(217, 119, 6, 0.92)"
+      : cap
+        ? cap.kind === "rendered"
+          ? "rgba(16, 128, 96, 0.90)"
+          : "rgba(0, 100, 185, 0.88)"
+        : "rgba(0, 0, 0, 0.78)";
     ctx.fillRect(tx, ty, baseW, 16);
     ctx.fillStyle = "#fff";
     ctx.fillText(idText, tx + 5, ty + 12);
-    if (hasCap) {
-      ctx.fillText("CAPTURED", tx + 42, ty + 12);
+    if (isRendering) {
+      ctx.fillText("RENDER…", tx + 42, ty + 12);
+    } else if (cap) {
+      ctx.fillText(cap.kind === "rendered" ? "PIXEL ART" : "SCANNED", tx + 42, ty + 12);
     } else if (ink) {
       ctx.fillStyle = ink.color.hex;
       ctx.fillRect(tx + 40, ty + 3, 10, 10);
@@ -965,7 +1179,10 @@ function drawCardUiTopDown(
       const isScaling = scaleSession?.markerId === marker.id && btn.id === "scale";
       const isScaleSoloResetting = isScaling && !scaleSession!.hadOtherFinger && !scaleSession!.resetTriggered;
       const isBursting =
-        btn.id === "stamp" && !st.triggered && !capturedByCard.has(marker.id) && st.elapsedMs >= hover.dwellMs * 0.5;
+        (btn.id === "stamp" || btn.id === "render") &&
+        !st.triggered &&
+        !capturedByCard.has(marker.id) &&
+        st.elapsedMs >= hover.dwellMs * 0.5;
       const burstFrames = isBursting ? (printBursts.get(marker.id)?.frameCount ?? 0) : 0;
       const ringColor = isScanningCap
         ? "#00e5ff"
@@ -1246,6 +1463,7 @@ function drawTopDownOverlay(
         heightMm: captured.heightMm,
         rotation: pose.rotation,
         scale: cardScale,
+        pixelated: captured.pixelated,
       });
     } else if (showInkCb.checked) {
       const layer = cardInkLayers.get(marker.id);
@@ -1284,4 +1502,5 @@ function drawTopDownOverlay(
   drawHandsTopDown(handRes.hands, cam, view);
 }
 
+initFalKeyUi();
 void refreshCameras();
