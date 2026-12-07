@@ -19,7 +19,7 @@ export const CARD_GRID = {
   BUTTON_SIZE: 2.6,
 } as const;
 
-export type CardButtonId = "scan" | "stamp" | "overlay" | "render" | "delete";
+export type CardButtonId = "scan" | "stamp" | "scale" | "render" | "delete";
 
 export type CardButtonDef = {
   id: CardButtonId;
@@ -83,7 +83,7 @@ export const CARD_CANVAS = {
 export const CARD_BUTTONS: readonly CardButtonDef[] = [
   { id: "scan", label: "Scan", x: SX, y: SY2 - S, w: S, h: S },
   { id: "stamp", label: "Stamp", x: SX + S, y: SY2 - S, w: S, h: S },
-  { id: "overlay", label: "Overlay", x: SX + 2 * S, y: SY2 - S, w: S, h: S },
+  { id: "scale", label: "Scale", x: SX + 2 * S, y: SY2 - S, w: S, h: S },
   { id: "render", label: "Render", x: SX + 3 * S, y: SY2 - S, w: S, h: S },
   { id: "delete", label: "Delete", x: SX2 - S, y: SY2 - S, w: S, h: S },
 ];

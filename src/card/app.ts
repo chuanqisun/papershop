@@ -43,6 +43,14 @@ import {
   invert3x3,
   pixelToMarkerCell,
 } from "./layout.ts";
+import {
+  createScaleSession,
+  SCALE_MIN,
+  SCALE_REF_DIST_MM,
+  SCALE_RESET_MS,
+  type ScaleSession,
+  updateScaleSession,
+} from "./scale.ts";
 
 /* ---- Card button event hooks ---- */
 
@@ -55,8 +63,8 @@ const cardEventHandlers: CardEventHandlers = {
   stamp(_event) {
     // Stamping live burst ink or assigned scanned content is handled in the CV loop when the event fires.
   },
-  overlay(_event) {
-    // Placeholder: half-transparent tracing overlay toggle not implemented yet.
+  scale(_event) {
+    // Two-finger distance scaling & 1000 ms solo-hold reset are handled in the CV loop.
   },
   render(_event) {
     // Placeholder: render action not implemented yet.
@@ -139,9 +147,15 @@ type CardInkLayer = {
 const cardInkLayers = new Map<number, CardInkLayer>();
 const printBursts = new Map<number, InkBurstAccumulator>();
 const capturedByCard = new Map<number, CapturedCardContent>();
+const scaleByCard = new Map<number, number>();
 const printedInstances: InkInstance[] = [];
 let captureSession: CaptureSession | null = null;
+let scaleSession: ScaleSession | null = null;
 let nextPrintId = 1;
+
+function getCardScale(markerId: number): number {
+  return scaleByCard.get(markerId) ?? 1;
+}
 
 function getCardInkLayer(markerId: number): CardInkLayer {
   let layer = cardInkLayers.get(markerId);
@@ -214,7 +228,7 @@ function addPrintedCapturedInstance(
     widthMm: captured.widthMm,
     heightMm: captured.heightMm,
     rotation: pose.rotation,
-    scale: 1,
+    scale: getCardScale(markerId),
   });
   renderPrintsList();
 }
@@ -243,7 +257,7 @@ function addPrintedInstance(markerId: number, burst: BurstCaptureResult, view: D
     widthMm: pose.widthMm,
     heightMm: pose.heightMm,
     rotation: pose.rotation,
-    scale: 1,
+    scale: getCardScale(markerId),
   });
   renderPrintsList();
 }
@@ -255,10 +269,11 @@ function renderPrintsList(): void {
   }
   const items = [...printedInstances].reverse().map((inst) => {
     const li = document.createElement("li");
+    const scaleSuffix = Math.abs(inst.scale - 1) >= 0.015 ? ` · ${inst.scale.toFixed(2)}×` : "";
     li.innerHTML =
       `<span class="swatch-box" style="background:${inst.hex}"></span>` +
       `<span class="ev-card">#${inst.id}</span>` +
-      `<span class="print-meta">card ${inst.markerId} · ${inst.frameCount > 0 ? `${inst.frameCount}f` : "captured"}</span>`;
+      `<span class="print-meta">card ${inst.markerId} · ${inst.frameCount > 0 ? `${inst.frameCount}f` : "captured"}${scaleSuffix}</span>`;
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn-del";
@@ -377,6 +392,7 @@ async function start(): Promise<void> {
     inkTracker.reset();
     cardInkLayers.clear();
     captureSession = null;
+    scaleSession = null;
     for (const acc of printBursts.values()) acc.reset();
     renderCardsPanel([]);
     running = true;
@@ -397,6 +413,7 @@ function stop(): void {
   video.srcObject = null;
   hover.reset();
   captureSession = null;
+  scaleSession = null;
   for (const acc of printBursts.values()) acc.reset();
   if (lastDeskView) drawStaticOverlay(lastDeskView);
   toggleBtn.textContent = "Start";
@@ -459,15 +476,18 @@ function renderCardsPanel(visibleIds: readonly number[]): void {
     .map((id) => {
       const st = byId.get(id);
       const cap = capturedByCard.get(id);
+      const sc = getCardScale(id);
       const li = document.createElement("li");
       if (!visible.has(id)) li.className = "card-stale";
       const hex = st ? st.color.hex : "#ffffff";
       const badge = cap ? `<span class="cap-badge">CAP</span>` : "";
+      const scaleBadge = Math.abs(sc - 1) >= 0.015 ? `<span class="scale-badge">${sc.toFixed(2)}×</span>` : "";
       const right = st ? `<span class="ink-rgb">${st.color.r},${st.color.g},${st.color.b}</span>` : "";
       li.innerHTML =
         `<span class="swatch-box" style="background:${hex}"></span>` +
         `<span class="ev-card">CARD ${id}</span>` +
         badge +
+        scaleBadge +
         (st ? `<span class="ink-hex">${hex.toUpperCase()}</span>` : "") +
         right;
       return li;
@@ -620,6 +640,13 @@ async function loop(): Promise<void> {
               appendEventLog(ev);
             }
             cardEventHandlers.stamp(ev);
+          } else if (ev.button === "scale") {
+            const marker = markerById.get(ev.markerId);
+            if (marker && !scaleSession && !captureSession) {
+              scaleSession = createScaleSession(ev.markerId, getCardScale(ev.markerId), now, view, marker.H);
+              appendEventLog(ev, "SCALE START");
+            }
+            cardEventHandlers.scale(ev);
           } else if (ev.button === "delete") {
             const hadCap = capturedByCard.delete(ev.markerId);
             renderCardsPanel(grab.markers.map((m) => m.id));
@@ -666,7 +693,7 @@ async function loop(): Promise<void> {
                   widthMm: otherCap.widthMm,
                   heightMm: otherCap.heightMm,
                   rotation: otherPose.rotation,
-                  scale: 1,
+                  scale: getCardScale(other.id),
                 });
               } else {
                 const otherLayer = cardInkLayers.get(other.id);
@@ -678,7 +705,7 @@ async function loop(): Promise<void> {
                     widthMm: otherPose.widthMm,
                     heightMm: otherPose.heightMm,
                     rotation: otherPose.rotation,
-                    scale: 1,
+                    scale: getCardScale(other.id),
                   });
                 }
               }
@@ -687,6 +714,8 @@ async function loop(): Promise<void> {
             const result = captureInkInBBox(capId, captureSession.bbox, sources, captureSession.lockedView.pxPerMm, now);
             if (result) {
               capturedByCard.set(capId, result);
+              // Keep scanned content at its exact 1:1 apparent size on the desk (do not inherit any prior scale-up).
+              scaleByCard.set(capId, 1);
               appendEventLog(
                 { markerId: capId, button: "scan", hand: "Unknown", timestampMs: now },
                 `${Math.round(result.widthMm)}×${Math.round(result.heightMm)}mm`,
@@ -698,6 +727,43 @@ async function loop(): Promise<void> {
               );
             }
             captureSession = null;
+            renderCardsPanel(grab.markers.map((m) => m.id));
+          }
+        }
+
+        // 5. Advance active Scale session: second finger distance sets scale, or 1000 ms solo-hold resets to 1.00x.
+        if (scaleSession) {
+          const sid = scaleSession.markerId;
+          const sMarker = markerById.get(sid);
+          const stillOnScale = samples.some((s) => s.markerId === sid && s.button === "scale");
+          const outcome = updateScaleSession(
+            scaleSession,
+            now,
+            view,
+            cam,
+            sMarker?.H,
+            hInvMap.get(sid),
+            handRes.hands,
+            stillOnScale,
+            SCALE_RESET_MS,
+            SCALE_REF_DIST_MM,
+          );
+          scaleByCard.set(sid, outcome.scale);
+          if (outcome.justReset) {
+            appendEventLog(
+              { markerId: sid, button: "scale", hand: "Unknown", timestampMs: now },
+              "RESET 1.00×",
+            );
+            renderCardsPanel(grab.markers.map((m) => m.id));
+          }
+          if (outcome.released) {
+            if (!scaleSession.resetTriggered) {
+              appendEventLog(
+                { markerId: sid, button: "scale", hand: "Unknown", timestampMs: now },
+                `${outcome.scale.toFixed(2)}×`,
+              );
+            }
+            scaleSession = null;
             renderCardsPanel(grab.markers.map((m) => m.id));
           }
         }
@@ -724,9 +790,11 @@ async function loop(): Promise<void> {
           renderCardsPanel(grab.markers.map((m) => m.id));
           planeStatusEl.textContent = captureSession
             ? `CAPTURE ACTIVE (card #${captureSession.markerId}) · perspective locked`
-            : view.locked
-              ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
-              : "waiting for card pose (180° flat fallback)...";
+            : scaleSession
+              ? `SCALE ACTIVE (card #${scaleSession.markerId}) · ${scaleSession.currentScale.toFixed(2)}×${scaleSession.hadOtherFinger ? "" : " · hold alone 1s to reset"}`
+              : view.locked
+                ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
+                : "waiting for card pose (180° flat fallback)...";
           statsEl.textContent =
             `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
             `marker ${win.markerAvg.toFixed(1)} ms | hand ${win.handAvg.toFixed(1)} ms (${handTracker.delegate}) | ` +
@@ -812,15 +880,18 @@ function drawCardUiTopDown(
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    // Compact card ID + live ink color pill (or CAPTURED indicator)
+    // Compact card ID + live ink color pill (or CAPTURED indicator) + active scale badge
     const tx = Math.min(c0[0], c1[0], c2[0], c3[0]);
     const ty = Math.min(c0[1], c1[1], c2[1], c3[1]) - 18;
     const hasCap = capturedByCard.has(marker.id);
+    const cardScale = getCardScale(marker.id);
+    const showScaleBadge = Math.abs(cardScale - 1) >= 0.015;
     ctx.font = "bold 12px ui-monospace, monospace";
     const idText = `#${marker.id}`;
-    const pillW = hasCap ? 114 : ink ? 114 : 52;
+    const baseW = hasCap ? 114 : ink ? 114 : 52;
+    const scaleW = showScaleBadge ? 48 : 0;
     ctx.fillStyle = hasCap ? "rgba(0, 100, 185, 0.88)" : "rgba(0, 0, 0, 0.78)";
-    ctx.fillRect(tx, ty, pillW, 16);
+    ctx.fillRect(tx, ty, baseW, 16);
     ctx.fillStyle = "#fff";
     ctx.fillText(idText, tx + 5, ty + 12);
     if (hasCap) {
@@ -833,6 +904,12 @@ function drawCardUiTopDown(
       ctx.strokeRect(tx + 40, ty + 3, 10, 10);
       ctx.fillStyle = "#fff";
       ctx.fillText(ink.color.hex.toUpperCase(), tx + 55, ty + 12);
+    }
+    if (showScaleBadge) {
+      ctx.fillStyle = "rgba(124, 58, 237, 0.92)";
+      ctx.fillRect(tx + baseW + 2, ty, scaleW, 16);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(`${cardScale.toFixed(2)}×`, tx + baseW + 7, ty + 12);
     }
   }
 
@@ -885,10 +962,26 @@ function drawCardUiTopDown(
     if (center && st) {
       const [cx, cy] = center;
       const isScanningCap = captureSession?.markerId === marker.id && btn.id === "scan";
+      const isScaling = scaleSession?.markerId === marker.id && btn.id === "scale";
+      const isScaleSoloResetting = isScaling && !scaleSession!.hadOtherFinger && !scaleSession!.resetTriggered;
       const isBursting =
         btn.id === "stamp" && !st.triggered && !capturedByCard.has(marker.id) && st.elapsedMs >= hover.dwellMs * 0.5;
       const burstFrames = isBursting ? (printBursts.get(marker.id)?.frameCount ?? 0) : 0;
-      const ringColor = isScanningCap ? "#00e5ff" : st.triggered ? "#00e676" : isBursting ? "#ffab00" : "#00e5ff";
+      const ringColor = isScanningCap
+        ? "#00e5ff"
+        : isScaling
+          ? scaleSession!.resetTriggered
+            ? "#00e676"
+            : isScaleSoloResetting
+              ? "#ffab00"
+              : "#c084fc"
+          : st.triggered
+            ? "#00e676"
+            : isBursting
+              ? "#ffab00"
+              : "#00e5ff";
+
+      const ringProgress = isScaleSoloResetting ? scaleSession!.resetProgress : st.progress;
 
       const r = 18;
       ctx.beginPath();
@@ -898,23 +991,29 @@ function drawCardUiTopDown(
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.progress);
+      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringProgress);
       ctx.strokeStyle = ringColor;
       ctx.lineWidth = 4;
       ctx.stroke();
 
       const label = isScanningCap
         ? "PAN TO SCAN"
-        : st.triggered
-          ? `${btn.label.toUpperCase()} ✓`
-          : isBursting
-            ? `SAMPLING ${burstFrames}f`
-            : `${btn.label.toUpperCase()} ${Math.round(st.progress * 100)}%`;
+        : isScaling
+          ? scaleSession!.resetTriggered
+            ? "RESET 1.00× ✓"
+            : isScaleSoloResetting
+              ? `RESET ${Math.round(scaleSession!.resetProgress * 100)}%`
+              : `SCALE ${scaleSession!.currentScale.toFixed(2)}×`
+          : st.triggered
+            ? `${btn.label.toUpperCase()} ✓`
+            : isBursting
+              ? `SAMPLING ${burstFrames}f`
+              : `${btn.label.toUpperCase()} ${Math.round(st.progress * 100)}%`;
       ctx.font = "bold 11px ui-monospace, monospace";
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
       ctx.fillRect(cx - tw / 2 - 4, cy - r - 18, tw + 8, 15);
-      ctx.fillStyle = isScanningCap ? "#00e5ff" : st.triggered ? "#00e676" : isBursting ? "#ffab00" : "#fff";
+      ctx.fillStyle = ringColor;
       ctx.fillText(label, cx - tw / 2, cy - r - 7);
     }
   }
@@ -1002,6 +1101,116 @@ function drawCaptureScanOverlay(session: CaptureSession, capMarker: Marker | und
   ctx.restore();
 }
 
+function drawScaleHudOverlay(session: ScaleSession, view: DeskPlaneView): void {
+  const centerMm = session.buttonCenterMm;
+  if (!centerMm) return;
+  const [cx, cy] = deskMmToScreen(view, centerMm[0], centerMm[1]);
+  const refR = SCALE_REF_DIST_MM * view.pxPerMm;
+
+  ctx.save();
+
+  // 1. Reference 1.0x radius guide centered on the Scale button
+  ctx.beginPath();
+  ctx.arc(cx, cy, refR, 0, Math.PI * 2);
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.font = "bold 10px ui-monospace, monospace";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+  ctx.fillText("1.0×", cx - 12, cy - refR - 4);
+
+  // 2. Live radial distance vector when a second finger is visible
+  if (session.otherTipMm && session.distanceMm !== null) {
+    const [ox, oy] = deskMmToScreen(view, session.otherTipMm[0], session.otherTipMm[1]);
+    const liveR = session.distanceMm * view.pxPerMm;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, liveR, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(192, 132, 252, 0.75)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ox, oy);
+    ctx.strokeStyle = "#c084fc";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Anchor center dot & second fingertip highlight
+    ctx.fillStyle = "#c084fc";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#e9d5ff";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Distance pill at midpoint of radial tether
+    const mx = (cx + ox) * 0.5;
+    const my = (cy + oy) * 0.5;
+    const distLabel = `${Math.round(session.distanceMm)} mm`;
+    ctx.font = "bold 11px ui-monospace, monospace";
+    const dtw = ctx.measureText(distLabel).width;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
+    ctx.fillRect(mx - dtw / 2 - 4, my - 10, dtw + 8, 16);
+    ctx.fillStyle = "#e9d5ff";
+    ctx.fillText(distLabel, mx - dtw / 2, my + 2);
+  }
+
+  // 3. Top-center HUD readout bar showing live scale multiplier & reset countdown
+  const hudW = 310;
+  const hudH = 44;
+  const hudX = Math.round((view.canvasW - hudW) * 0.5);
+  const hudY = 14;
+  const pct = Math.round(session.currentScale * 100);
+
+  ctx.fillStyle = "rgba(12, 14, 18, 0.88)";
+  ctx.fillRect(hudX, hudY, hudW, hudH);
+  ctx.strokeStyle = session.resetTriggered ? "#00e676" : session.hadOtherFinger ? "#c084fc" : "#ffab00";
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(hudX, hudY, hudW, hudH);
+
+  ctx.font = "bold 13px ui-monospace, monospace";
+  const headline = session.resetTriggered
+    ? `CARD #${session.markerId} · SCALE RESET TO 1.00×`
+    : session.hadOtherFinger
+      ? `CARD #${session.markerId} · SCALE ${session.currentScale.toFixed(2)}× (${pct}%)`
+      : `CARD #${session.markerId} · SCALE ${session.currentScale.toFixed(2)}× · RESET ${Math.round(session.resetProgress * 100)}%`;
+  ctx.fillStyle = session.resetTriggered ? "#00e676" : session.hadOtherFinger ? "#e9d5ff" : "#ffab00";
+  ctx.fillText(headline, hudX + 10, hudY + 19);
+
+  // Progress / scale meter bar inside HUD
+  const barX = hudX + 10;
+  const barY = hudY + 28;
+  const barW = hudW - 20;
+  const barH = 7;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.fillRect(barX, barY, barW, barH);
+
+  if (!session.hadOtherFinger && !session.resetTriggered) {
+    ctx.fillStyle = "#ffab00";
+    ctx.fillRect(barX, barY, barW * session.resetProgress, barH);
+  } else {
+    const barMax = Math.max(4, Math.ceil(session.currentScale * 1.25));
+    const t = Math.max(0, Math.min(1, (session.currentScale - SCALE_MIN) / (barMax - SCALE_MIN)));
+    const tOne = (1 - SCALE_MIN) / (barMax - SCALE_MIN);
+    ctx.fillStyle = session.resetTriggered ? "#00e676" : "#c084fc";
+    ctx.fillRect(barX, barY, barW * t, barH);
+    // 1.0x tick marker on scale meter
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(barX + barW * tOne - 1, barY - 2, 2, barH + 4);
+  }
+
+  ctx.restore();
+}
+
 function drawTopDownOverlay(
   grab: GrabResult,
   handRes: HandFrameResult,
@@ -1021,9 +1230,10 @@ function drawTopDownOverlay(
     drawInkInstance(view, inst);
   }
 
-  // 2. Live ink or captured content moving in realtime with each detected card
+  // 2. Live ink or captured content moving in realtime with each detected card (respecting card scale)
   for (const marker of grab.markers) {
     if (captureSession?.markerId === marker.id) continue;
+    const cardScale = getCardScale(marker.id);
     const captured = capturedByCard.get(marker.id);
     if (captured) {
       const pose = cardCanvasDeskTransform(view, marker.H);
@@ -1035,7 +1245,7 @@ function drawTopDownOverlay(
         widthMm: captured.widthMm,
         heightMm: captured.heightMm,
         rotation: pose.rotation,
-        scale: 1,
+        scale: cardScale,
       });
     } else if (showInkCb.checked) {
       const layer = cardInkLayers.get(marker.id);
@@ -1049,15 +1259,18 @@ function drawTopDownOverlay(
         widthMm: pose.widthMm,
         heightMm: pose.heightMm,
         rotation: pose.rotation,
-        scale: 1,
+        scale: cardScale,
       });
     }
   }
 
-  // 3. Active Capture bounding rectangle visualization
+  // 3. Active Scan bounding rectangle & Scale HUD overlays
   if (captureSession) {
     const capMarker = grab.markers.find((m) => m.id === captureSession!.markerId);
     drawCaptureScanOverlay(captureSession, capMarker, now);
+  }
+  if (scaleSession) {
+    drawScaleHudOverlay(scaleSession, view);
   }
 
   // 4. Card UI overlays (buttons, dwell rings, swatch ring) & projected hands

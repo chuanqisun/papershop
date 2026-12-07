@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Card UI Icon Sheet — Scan · Stamp · Overlay · Render · Delete · Maximize</title>
+<title>Card UI Icon Sheet — Scan · Stamp · Overlay · Render · Delete · Maximize · Scale</title>
 <style>
   :root {
     --bg: #e7e7e3;
@@ -373,7 +373,7 @@
     </div>
     <div class="selection-bar">
       <span>Selected:</span>
-      <span class="selection-code" id="sel-code">1A · 2A · 3A · 4A · 5A · 6A</span>
+      <span class="selection-code" id="sel-code">1A · 2A · 7A · 4A · 5A</span>
       <button class="btn-copy" id="btn-copy" type="button">Copy Picks</button>
     </div>
   </div>
@@ -393,7 +393,7 @@
     <div class="layout-map">
       <div><span>Top Left</span><strong>Ink Swatch Circle</strong></div>
       <div><span>Top Right</span><strong>Card ID (0)</strong></div>
-      <div><span>Bottom Left</span><strong id="map-bot-left">1A · 2A · 3A · 4A · 6A</strong></div>
+      <div><span>Bottom Left</span><strong id="map-bot-left">1A · 2A · 7A (Scale) · 4A</strong></div>
       <div><span>Bottom Right</span><strong id="map-bot-right">5A (Delete)</strong></div>
     </div>
   </aside>
@@ -552,8 +552,8 @@
       num: 3,
       id: "overlay",
       title: "Overlay",
-      slot: "Bottom Left #3",
-      desc: "Replaces old Image button — adds a half-transparent tracing layer on top of the card.",
+      slot: "Archived / Sheet Only",
+      desc: "Kept in icon sheet for reference — half-transparent tracing layer on top of the card.",
       options: [
         {
           letter: "A",
@@ -839,10 +839,86 @@
         },
       ],
     },
+
+    {
+      num: 7,
+      id: "scale",
+      title: "Scale",
+      slot: "Bottom Left #3",
+      desc: "Replaces Overlay — hold 1000 ms to activate, move second finger to resize preview & stamps (hold 1000 ms alone to reset).",
+      options: [
+        {
+          letter: "A",
+          name: "Corner Scale Frame (Selected)",
+          note: "Solid base box scaling diagonally via a two-way resize arrow inside a dashed target frame — classic CAD/Adobe Scale.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.6 7.4V1.6H14.4V14.4H8.6" stroke-width="1.45" stroke-dasharray="2.4 1.9"/>
+              <rect x="1.6" y="9.2" width="5.2" height="5.2" fill="${fg}" stroke="none"/>
+              <polyline points="9.2,3.6 12.4,3.6 12.4,6.8" stroke-width="1.55"/>
+              <line x1="11.9" y1="4.1" x2="7.6" y2="8.4" stroke-width="1.55"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Solid Frame + Dual Arrow",
+          note: "Two-way diagonal arrow between origin box and outer frame, emphasizing both shrink and enlarge.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.8 7.6V1.8H14.2V14.2H8.4" stroke-width="1.45"/>
+              <rect x="1.8" y="9.4" width="4.8" height="4.8" stroke-width="1.45"/>
+              <polyline points="9.2,4.0 12.0,4.0 12.0,6.8" stroke-width="1.45"/>
+              <polyline points="10.2,8.4 7.4,8.4 7.4,5.6" stroke-width="1.45"/>
+              <line x1="11.6" y1="4.4" x2="7.8" y2="8.2" stroke-width="1.45"/>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Transform Handles",
+          note: "Bounding box with solid corner handles and diagonal resize arrow (Figma / Illustrator transform).",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="2.6" y="2.6" width="10.8" height="10.8" stroke-width="1.2"/>
+              <g fill="${fg}" stroke="none">
+                <rect x="1.0" y="1.0" width="3.2" height="3.2"/>
+                <rect x="11.8" y="1.0" width="3.2" height="3.2"/>
+                <rect x="1.0" y="11.8" width="3.2" height="3.2"/>
+                <rect x="11.8" y="11.8" width="3.2" height="3.2"/>
+              </g>
+              <polyline points="7.8,5.4 10.6,5.4 10.6,8.2" stroke-width="1.35"/>
+              <line x1="10.2" y1="5.8" x2="5.8" y2="10.2" stroke-width="1.35"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Nested Proportional Boxes",
+          note: "Shared-origin small & large squares with an outward diagonal scale vector.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.6" y="1.6" width="12.8" height="12.8" stroke-width="1.45"/>
+              <rect x="1.6" y="8.2" width="6.2" height="6.2" stroke-width="1.45"/>
+              <polyline points="9.4,3.8 12.2,3.8 12.2,6.6" stroke-width="1.45"/>
+              <line x1="11.8" y1="4.2" x2="8.2" y2="7.8" stroke-width="1.45"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Small-to-Large Ratio",
+          note: "Two proportional shapes side by side with an angled scale-up arrow between them.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.4" y="9.2" width="4.4" height="5.0" fill="${fg}" stroke="none"/>
+              <rect x="7.8" y="2.0" width="6.8" height="12.2" stroke-width="1.5"/>
+              <polyline points="3.4,4.0 6.2,4.0 6.2,6.8" stroke-width="1.45"/>
+              <line x1="5.8" y1="4.4" x2="2.6" y2="7.6" stroke-width="1.45"/>
+            </g>`,
+        },
+      ],
+    },
   ];
 
   // Current selection (default A for every row)
-  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A", 6: "A" };
+  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A", 6: "A", 7: "A" };
 
   function getOption(num, letter) {
     const g = ICON_GROUPS.find((x) => x.num === num);
@@ -939,17 +1015,15 @@
 
     const scanOpt = getOption(1, picks[1]);
     const stampOpt = getOption(2, picks[2]);
-    const overlayOpt = getOption(3, picks[3]);
+    const scaleOpt = getOption(7, picks[7]);
     const renderOpt = getOption(4, picks[4]);
     const delOpt = getOption(5, picks[5]);
-    const maxOpt = getOption(6, picks[6]);
 
     const botLeft = [
       { x: x0 + 0 * s, opt: scanOpt },
       { x: x0 + 1 * s, opt: stampOpt },
-      { x: x0 + 2 * s, opt: overlayOpt },
+      { x: x0 + 2 * s, opt: scaleOpt },
       { x: x0 + 3 * s, opt: renderOpt },
-      { x: x0 + 4 * s, opt: maxOpt },
     ];
     const delX = x1 - s;
 
@@ -987,9 +1061,9 @@
       </svg>
     `;
 
-    const summary = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]} · 5${picks[5]} · 6${picks[6]}`;
+    const summary = `1${picks[1]} · 2${picks[2]} · 7${picks[7]} · 4${picks[4]} · 5${picks[5]}`;
     document.getElementById("sel-code").textContent = summary;
-    document.getElementById("map-bot-left").textContent = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]} · 6${picks[6]}`;
+    document.getElementById("map-bot-left").textContent = `1${picks[1]} · 2${picks[2]} · 7${picks[7]} (Scale) · 4${picks[4]}`;
     document.getElementById("map-bot-right").textContent = `5${picks[5]} (Delete)`;
   }
 

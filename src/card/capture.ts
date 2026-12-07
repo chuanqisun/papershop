@@ -97,10 +97,10 @@ export function captureInkInBBox(
   const rawH = bbox.maxY - bbox.minY;
   if (!(rawW > 1 && rawH > 1) || sources.length === 0) return null;
 
-  // Render at high resolution (~2.5-3.5 px/mm, capped at 1024 px on longest edge for speed).
+  // Render at high resolution (~2.5-3.5 px/mm, capped at 2048 px on longest edge for speed).
   const targetScale = Math.max(2.5, pxPerMm);
   const maxDim = Math.max(rawW, rawH) * targetScale;
-  const scale = maxDim > 1024 ? 1024 / Math.max(rawW, rawH) : targetScale;
+  const scale = maxDim > 2048 ? 2048 / Math.max(rawW, rawH) : targetScale;
   const wPx = Math.max(1, Math.round(rawW * scale));
   const hPx = Math.max(1, Math.round(rawH * scale));
 
