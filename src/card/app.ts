@@ -174,7 +174,8 @@ type VoiceRenderSession = {
   startedAtMs: number;
   lastHoveredMs: number;
   lastCardSeenMs: number;
-  srcCanvas: HTMLCanvasElement;
+  /** Source sketch or captured content, or null for text-only generation on a blank card. */
+  srcCanvas: HTMLCanvasElement | null;
   srcWidthMm: number;
   srcHeightMm: number;
   preserveColor: boolean;
@@ -870,13 +871,19 @@ async function loop(): Promise<void> {
                 srcCanvas = existing.canvas;
                 srcW = existing.widthMm;
                 srcH = existing.heightMm;
-                preserveColor = existing.kind === "rendered";
+                // Preserve full RGB for rendered artwork or scanned/composited pixel art;
+                // keep contour black-on-white conversion for scanned raw pen ink.
+                preserveColor = existing.kind === "rendered" || Boolean(existing.pixelated);
               } else {
                 const pose = cardCanvasDeskTransform(view, marker.H);
+                const cellMm = +cellSel.value || 3.76;
+                srcW = pose?.widthMm ?? CARD_CANVAS.w * cellMm;
+                srcH = pose?.heightMm ?? CARD_CANVAS.h * cellMm;
+
                 const acc = printBursts.get(ev.markerId);
                 const burst = acc?.finalize(inkExtractor);
                 acc?.reset();
-                if (burst && burst.inkPixels > 0 && pose) {
+                if (burst && burst.inkPixels > 0) {
                   const c = document.createElement("canvas");
                   c.width = burst.width;
                   c.height = burst.height;
@@ -885,25 +892,19 @@ async function loop(): Promise<void> {
                   img.data.set(burst.rgba);
                   cctx.putImageData(img, 0, 0);
                   srcCanvas = c;
-                  srcW = pose.widthMm;
-                  srcH = pose.heightMm;
                 } else {
                   const layer = cardInkLayers.get(ev.markerId);
-                  if (layer && layer.inkPixels > 0 && pose) {
+                  if (layer && layer.inkPixels > 0) {
                     const c = document.createElement("canvas");
                     c.width = layer.canvas.width;
                     c.height = layer.canvas.height;
                     c.getContext("2d")!.drawImage(layer.canvas, 0, 0);
                     srcCanvas = c;
-                    srcW = pose.widthMm;
-                    srcH = pose.heightMm;
                   }
                 }
               }
 
-              if (!srcCanvas || !(srcW > 1 && srcH > 1)) {
-                appendEventLog(ev, "NO INK");
-              } else {
+              if (srcW > 1 && srcH > 1) {
                 const targetId = ev.markerId;
                 const gen = bumpRenderGeneration(targetId);
                 // Start recording & buffering PCM16 immediately at t=1000ms while ElevenLabs connects concurrently.
@@ -925,7 +926,7 @@ async function loop(): Promise<void> {
                 };
                 voiceRenderSession = session;
                 errorEl.textContent = "";
-                appendEventLog(ev, "● LISTENING…");
+                appendEventLog(ev, srcCanvas ? "● LISTENING…" : "● LISTENING (NEW)…");
                 renderCardsPanel(grab.markers.map((m) => m.id));
 
                 void handle.result
@@ -934,6 +935,14 @@ async function loop(): Promise<void> {
                     if (renderGeneration.get(targetId) !== gen) return;
 
                     const prompt = rawTranscript.trim();
+                    if (!session.srcCanvas && !prompt) {
+                      errorEl.textContent = "Blank card: speak a prompt while holding Render to generate an image.";
+                      appendEventLog(
+                        { markerId: targetId, button: "render", hand: session.hand, timestampMs: performance.now() },
+                        "NO SPEECH",
+                      );
+                      return;
+                    }
                     const preview = prompt.length > 36 ? `${prompt.slice(0, 35)}…` : prompt;
                     appendEventLog(
                       { markerId: targetId, button: "render", hand: session.hand, timestampMs: performance.now() },

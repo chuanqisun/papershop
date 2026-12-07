@@ -25,7 +25,7 @@ export const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-lite-image";
  */
 export const STYLE_SYSTEM_PROMPT =
   "You are a Japanese lo-fi pixel art illustrator. " +
-  "Transform the provided image into a finished Japanese lo-fi pixel art illustration " +
+  "Create a finished Japanese lo-fi pixel art illustration " +
   "(modern 16-bit/32-bit retro Japanese RPG and anime-inspired pixel art aesthetic). " +
   "Use crisp, well-defined square pixels on a consistent pixel grid, clean dark pixel outlines, " +
   "rich multi-tone pixel shading with subtle dithering, delicate atmospheric lighting and reflections, " +
@@ -33,6 +33,8 @@ export const STYLE_SYSTEM_PROMPT =
   "When given a black-and-white sketch, faithfully follow its contours, silhouette, proportions, " +
   "and spatial layout as the structural blueprint while fulfilling the user's specific instruction. " +
   "When given an existing illustration, apply the user's requested edits in the same pixel art style. " +
+  "When given only a text instruction with no input image, compose and illustrate the requested subject " +
+  "and scene from scratch in this exact Japanese lo-fi pixel art style. " +
   "Render the artwork full-bleed edge-to-edge with no borders, frames, UI chrome, or watermarks, " +
   "and avoid painterly blur, photorealism, or smooth 3D rendering.";
 
@@ -100,6 +102,51 @@ export type PreparedSketch = {
   cropNorm: { x: number; y: number; w: number; h: number };
 };
 
+function computeTargetFrame(widthMm: number, heightMm: number): {
+  aspectRatio: string;
+  width: number;
+  height: number;
+  drawW: number;
+  drawH: number;
+  padX: number;
+  padY: number;
+  cropNorm: { x: number; y: number; w: number; h: number };
+} {
+  const srcAspect = Math.max(0.35, Math.min(2.8, widthMm / Math.max(1, heightMm)));
+  const chosen = pickClosestAspectRatio(srcAspect);
+  const targetLong = 768;
+  const outW = chosen.ratio >= 1 ? targetLong : Math.round(targetLong * chosen.ratio);
+  const outH = chosen.ratio >= 1 ? Math.round(targetLong / chosen.ratio) : targetLong;
+
+  let drawW: number;
+  let drawH: number;
+  if (srcAspect >= chosen.ratio) {
+    drawW = outW;
+    drawH = Math.max(1, Math.round(outW / srcAspect));
+  } else {
+    drawH = outH;
+    drawW = Math.max(1, Math.round(outH * srcAspect));
+  }
+  const padX = Math.floor((outW - drawW) * 0.5);
+  const padY = Math.floor((outH - drawH) * 0.5);
+
+  return {
+    aspectRatio: chosen.label,
+    width: outW,
+    height: outH,
+    drawW,
+    drawH,
+    padX,
+    padY,
+    cropNorm: {
+      x: padX / outW,
+      y: padY / outH,
+      w: drawW / outW,
+      h: drawH / outH,
+    },
+  };
+}
+
 /**
  * Prepare a card's ink/content canvas for Gemini image editing.
  * - For hand-drawn / scanned ink: converts any ink color into crisp black lines on solid `#FFFFFF`.
@@ -112,24 +159,8 @@ export function prepareSketchForGemini(
   heightMm: number,
   preserveColor = false,
 ): PreparedSketch {
-  const srcAspect = Math.max(0.35, Math.min(2.8, widthMm / Math.max(1, heightMm)));
-  const chosen = pickClosestAspectRatio(srcAspect);
-  const targetLong = 768;
-  const outW = chosen.ratio >= 1 ? targetLong : Math.round(targetLong * chosen.ratio);
-  const outH = chosen.ratio >= 1 ? Math.round(targetLong / chosen.ratio) : targetLong;
-
-  // Contain-fit source inside (outW, outH) preserving exact physical aspect ratio.
-  let drawW: number;
-  let drawH: number;
-  if (srcAspect >= chosen.ratio) {
-    drawW = outW;
-    drawH = Math.max(1, Math.round(outW / srcAspect));
-  } else {
-    drawH = outH;
-    drawW = Math.max(1, Math.round(outH * srcAspect));
-  }
-  const padX = Math.floor((outW - drawW) * 0.5);
-  const padY = Math.floor((outH - drawH) * 0.5);
+  const frame = computeTargetFrame(widthMm, heightMm);
+  const { width: outW, height: outH, drawW, drawH, padX, padY } = frame;
 
   const work = document.createElement("canvas");
   work.width = outW;
@@ -173,15 +204,10 @@ export function prepareSketchForGemini(
   return {
     base64,
     mimeType: "image/png",
-    aspectRatio: chosen.label,
+    aspectRatio: frame.aspectRatio,
     width: outW,
     height: outH,
-    cropNorm: {
-      x: padX / outW,
-      y: padY / outH,
-      w: drawW / outW,
-      h: drawH / outH,
-    },
+    cropNorm: frame.cropNorm,
   };
 }
 
@@ -196,7 +222,8 @@ function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
 
 export type RenderCardOptions = {
   markerId: number;
-  sourceCanvas: HTMLCanvasElement;
+  /** Optional card sketch or captured content; omit/null to generate purely from `userPrompt`. */
+  sourceCanvas?: HTMLCanvasElement | null;
   sourceWidthMm: number;
   sourceHeightMm: number;
   apiKey: string;
@@ -208,7 +235,8 @@ export type RenderCardOptions = {
 };
 
 /**
- * Render a card's sketch/content into Japanese lo-fi pixel art via Gemini 3.1 Flash Lite Image.
+ * Render a card's sketch/captured content (or generate from scratch on a blank card)
+ * into Japanese lo-fi pixel art via Gemini 3.1 Flash Lite Image.
  */
 export async function renderCardToPixelArt(opts: RenderCardOptions): Promise<CapturedCardContent> {
   const key = opts.apiKey.trim();
@@ -216,31 +244,43 @@ export async function renderCardToPixelArt(opts: RenderCardOptions): Promise<Cap
     throw new Error("Missing Gemini API key. Enter and save your Gemini key in the top toolbar.");
   }
 
-  const sketch = prepareSketchForGemini(
-    opts.sourceCanvas,
-    opts.sourceWidthMm,
-    opts.sourceHeightMm,
-    Boolean(opts.preserveColor),
-  );
-  const instruction = opts.userPrompt.trim() || DEFAULT_FALLBACK_INSTRUCTION;
+  const trimmedPrompt = opts.userPrompt.trim();
+  if (!opts.sourceCanvas && !trimmedPrompt) {
+    throw new Error("Blank card: speak a prompt while holding Render to generate an image.");
+  }
+
+  const sketch = opts.sourceCanvas
+    ? prepareSketchForGemini(
+        opts.sourceCanvas,
+        opts.sourceWidthMm,
+        opts.sourceHeightMm,
+        Boolean(opts.preserveColor),
+      )
+    : null;
+  const frame = sketch ?? computeTargetFrame(opts.sourceWidthMm, opts.sourceHeightMm);
+  const instruction = trimmedPrompt || DEFAULT_FALLBACK_INSTRUCTION;
+
+  const contents = sketch
+    ? [
+        {
+          inlineData: {
+            mimeType: sketch.mimeType,
+            data: sketch.base64,
+          },
+        },
+        { text: instruction },
+      ]
+    : [{ text: instruction }];
 
   const ai = new GoogleGenAI({ apiKey: key });
   const response = await ai.models.generateContent({
     model: GEMINI_IMAGE_MODEL,
-    contents: [
-      {
-        inlineData: {
-          mimeType: sketch.mimeType,
-          data: sketch.base64,
-        },
-      },
-      { text: instruction },
-    ],
+    contents,
     config: {
       systemInstruction: STYLE_SYSTEM_PROMPT,
       responseModalities: ["IMAGE"],
       imageConfig: {
-        aspectRatio: sketch.aspectRatio,
+        aspectRatio: frame.aspectRatio,
         imageSize: "1K",
       },
       abortSignal: opts.signal,
@@ -264,14 +304,14 @@ export async function renderCardToPixelArt(opts: RenderCardOptions): Promise<Cap
 
   const outMime = imagePart.inlineData.mimeType || "image/png";
   const img = await loadImageFromDataUrl(`data:${outMime};base64,${imagePart.inlineData.data}`);
-  const natW = img.naturalWidth || sketch.width;
-  const natH = img.naturalHeight || sketch.height;
+  const natW = img.naturalWidth || frame.width;
+  const natH = img.naturalHeight || frame.height;
 
   // Crop back to the exact physical source aspect ratio so pixels remain square and 1:1 aligned.
-  const sx = Math.round(sketch.cropNorm.x * natW);
-  const sy = Math.round(sketch.cropNorm.y * natH);
-  const sw = Math.max(1, Math.min(natW - sx, Math.round(sketch.cropNorm.w * natW)));
-  const sh = Math.max(1, Math.min(natH - sy, Math.round(sketch.cropNorm.h * natH)));
+  const sx = Math.round(frame.cropNorm.x * natW);
+  const sy = Math.round(frame.cropNorm.y * natH);
+  const sw = Math.max(1, Math.min(natW - sx, Math.round(frame.cropNorm.w * natW)));
+  const sh = Math.max(1, Math.min(natH - sy, Math.round(frame.cropNorm.h * natH)));
 
   const full = document.createElement("canvas");
   full.width = sw;
