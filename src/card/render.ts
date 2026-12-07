@@ -20,8 +20,9 @@ import type { CapturedCardContent } from "./capture.ts";
 export const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-lite-image";
 
 /**
- * Style-only system instruction: defines the Japanese lo-fi pixel art aesthetic and sketch-contour
- * fidelity without prescribing any specific subject or scene (left entirely to the user's voice prompt).
+ * Style-only system instruction: defines the Japanese lo-fi pixel art aesthetic, sketch-contour
+ * fidelity, and seamless single-scene composition rules without prescribing any specific subject
+ * (left entirely to the user's voice prompt).
  */
 export const STYLE_SYSTEM_PROMPT =
   "You are a Japanese lo-fi pixel art illustrator. " +
@@ -32,6 +33,12 @@ export const STYLE_SYSTEM_PROMPT =
   "and a harmonious nostalgic color palette. " +
   "When given a black-and-white sketch, faithfully follow its contours, silhouette, proportions, " +
   "and spatial layout as the structural blueprint while fulfilling the user's specific instruction. " +
+  "When given multiple captured images, cut-out elements, or arranged items on a canvas, " +
+  "seamlessly compose and incorporate ALL items into ONE single unified layout and cohesive scene " +
+  "in the exact same Japanese lo-fi pixel art style—unifying perspective, scale transitions, lighting, " +
+  "color palette, pixel grid density, and connecting backgrounds naturally. " +
+  "Completely avoid separating frames, panel dividers, borders, rectangular cut-out edges, collage tiles, " +
+  "or white gaps between items; blend everything continuously into one full-bleed illustration. " +
   "When given an existing illustration, apply the user's requested edits in the same pixel art style. " +
   "When given only a text instruction with no input image, compose and illustrate the requested subject " +
   "and scene from scratch in this exact Japanese lo-fi pixel art style. " +
@@ -40,6 +47,11 @@ export const STYLE_SYSTEM_PROMPT =
 
 const DEFAULT_FALLBACK_INSTRUCTION =
   "Turn this sketch into a complete, richly detailed illustration following the drawn contours.";
+
+const DEFAULT_COMPOSITION_INSTRUCTION =
+  "Compose all captured items and elements into one single unified, richly detailed Japanese lo-fi pixel art scene " +
+  "in the exact same art style. Seamlessly integrate every item into one continuous full-bleed layout with cohesive " +
+  "lighting, perspective, and connecting background—do not separate them into distinct frames, boxes, or panels.";
 
 const GEMINI_KEY_STORAGE = "schema.gemini_api_key";
 
@@ -220,6 +232,8 @@ function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
+export type RenderSourceKind = "sketch" | "scanned" | "rendered";
+
 export type RenderCardOptions = {
   markerId: number;
   /** Optional card sketch or captured content; omit/null to generate purely from `userPrompt`. */
@@ -231,8 +245,24 @@ export type RenderCardOptions = {
   nowMs: number;
   /** True when iteratively editing an already-rendered full-color image instead of a raw ink sketch. */
   preserveColor?: boolean;
+  /** Origin of `sourceCanvas` so scanned captures get explicit seamless-composition instructions. */
+  sourceKind?: RenderSourceKind;
   signal?: AbortSignal;
 };
+
+function buildRenderInstruction(trimmedPrompt: string, sourceKind?: RenderSourceKind): string {
+  if (sourceKind === "scanned") {
+    if (!trimmedPrompt) return DEFAULT_COMPOSITION_INSTRUCTION;
+    return (
+      "Compose all captured items and elements in this image seamlessly into one single unified layout " +
+      "and cohesive scene in the exact same Japanese lo-fi pixel art style. " +
+      "Incorporate every item naturally with consistent lighting, perspective, palette, and continuous connecting backgrounds, " +
+      "completely avoiding separating frames, borders, dividing lines, or cut-out boxes. " +
+      `Direction: ${trimmedPrompt}`
+    );
+  }
+  return trimmedPrompt || DEFAULT_FALLBACK_INSTRUCTION;
+}
 
 /**
  * Render a card's sketch/captured content (or generate from scratch on a blank card)
@@ -258,7 +288,7 @@ export async function renderCardToPixelArt(opts: RenderCardOptions): Promise<Cap
       )
     : null;
   const frame = sketch ?? computeTargetFrame(opts.sourceWidthMm, opts.sourceHeightMm);
-  const instruction = trimmedPrompt || DEFAULT_FALLBACK_INSTRUCTION;
+  const instruction = buildRenderInstruction(trimmedPrompt, opts.sourceCanvas ? opts.sourceKind : undefined);
 
   const contents = sketch
     ? [
