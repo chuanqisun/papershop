@@ -29,6 +29,10 @@ export type InkExtractOptions = {
   minCosine?: number;
   /** Minimum swatch absorption magnitude to consider the circle filled (vs blank paper). */
   minSwatchStrength?: number;
+  /** Physical width of one fiducial grid cell in mm (default 3.76 mm for 4-up card). */
+  cellMm?: number;
+  /** Additional bottom margin of the drawing area to ignore during ink extraction, in mm (default 8 mm). */
+  bottomIgnoreMm?: number;
 };
 
 export type InkExtractResult = {
@@ -182,6 +186,8 @@ export class CardInkExtractor {
   fullStrength: number;
   minCosine: number;
   minSwatchStrength: number;
+  cellMm: number;
+  bottomIgnoreMm: number;
 
   private ctrlU = new Float32Array((CTRL_COLS + 1) * (CTRL_ROWS + 1));
   private ctrlV = new Float32Array((CTRL_COLS + 1) * (CTRL_ROWS + 1));
@@ -208,6 +214,8 @@ export class CardInkExtractor {
     this.fullStrength = options.fullStrength ?? 0.26;
     this.minCosine = options.minCosine ?? 0.78;
     this.minSwatchStrength = options.minSwatchStrength ?? 0.2;
+    this.cellMm = options.cellMm ?? 3.76;
+    this.bottomIgnoreMm = options.bottomIgnoreMm ?? 8;
 
     const n = this.width * this.height;
     this.srcR = new Float32Array(n);
@@ -542,13 +550,22 @@ export class CardInkExtractor {
 
     // 5. Illumination-invariant absorption matched filter (prioritizes continuous thin-stroke preservation
     //    under 4:2:0 chroma subsampling while still rejecting opposite-hue occluders).
+    //    Also ignores the bottom `bottomIgnoreMm` (default 8 mm) of the drawing area above the bottom toolbar
+    //    so fingers hovering near the buttons do not leak into extracted ink.
     const alphaBuf = this.alphaBuf;
     const sMin = this.minStrength;
     const sSpan = Math.max(0.05, this.fullStrength - sMin);
     const cosGate = swatchChromaRatio > 0.15 ? this.minCosine : Math.min(this.minCosine, 0.74);
     const minChromaRatio = -0.05;
+    const canvasHeightMm = CARD_CANVAS.h * Math.max(0.1, this.cellMm);
+    const ignoreFrac = Math.max(0, Math.min(1, this.bottomIgnoreMm / canvasHeightMm));
+    const activeRows = Math.max(0, Math.min(h, Math.round(h * (1 - ignoreFrac))));
 
-    for (let y = 0; y < h; y++) {
+    for (let y = activeRows; y < h; y++) {
+      alphaBuf.fill(0, y * w, (y + 1) * w);
+    }
+
+    for (let y = 0; y < activeRows; y++) {
       const fy = y * 0.5;
       const by0 = Math.min(bh - 1, fy | 0);
       const by1 = Math.min(bh - 1, by0 + 1);

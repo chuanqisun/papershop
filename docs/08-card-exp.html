@@ -462,7 +462,7 @@
     </div>
     <div class="event-log" id="event-log" aria-live="polite">
       <span class="event-dot" id="event-dot"></span>
-      <span id="event-text">Click Clear, Capture, Print, Image, or Mic on any card to test square targets</span>
+      <span id="event-text">Click Scan, Stamp, Overlay, Render, or Delete on any card to test square targets</span>
     </div>
   </div>
 
@@ -680,45 +680,40 @@
     return `translate(${cx - s / 2} ${cy - s / 2}) scale(${scale})`;
   }
 
-  function iconCapture(cx, cy, s, fg) {
-    return `
-      <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter">
-        <path d="M1.2 5.2V1.2H5.2"/>
-        <path d="M10.8 1.2H14.8V5.2"/>
-        <path d="M14.8 10.8V14.8H10.8"/>
-        <path d="M5.2 14.8H1.2V10.8"/>
-        <circle cx="8" cy="8" r="3.45" stroke-width="1.5"/>
-        <circle cx="8" cy="8" r="1.25" fill="${fg}" stroke="none"/>
-      </g>
-    `;
-  }
-
-  function iconPrint(cx, cy, s, fg, bg) {
-    return `
-      <g transform="${iconTransform(cx, cy, s)}" stroke-linecap="square" stroke-linejoin="miter">
-        <rect x="4" y="1" width="8" height="4.2" fill="none" stroke="${fg}" stroke-width="1.45"/>
-        <rect x="1" y="4.8" width="14" height="6.4" fill="${fg}"/>
-        <rect x="11.6" y="6.4" width="1.6" height="1.6" fill="${bg}"/>
-        <rect x="4" y="8.8" width="8" height="6.2" fill="${bg}" stroke="${fg}" stroke-width="1.45"/>
-        <line x1="5.8" y1="11.2" x2="10.2" y2="11.2" stroke="${fg}" stroke-width="1.2"/>
-        <line x1="5.8" y1="13.2" x2="8.8" y2="13.2" stroke="${fg}" stroke-width="1.2"/>
-      </g>
-    `;
-  }
-
-  function iconTrash(cx, cy, s, fg) {
+  function iconScan(cx, cy, s, fg) {
     return `
       <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
-        <path d="M5.8 3.2V1.4H10.2V3.2" stroke-width="1.45"/>
-        <line x1="2.0" y1="3.6" x2="14.0" y2="3.6" stroke-width="1.65"/>
-        <polygon points="3.5,5.6 12.5,5.6 11.7,14.6 4.3,14.6" stroke-width="1.55" fill="none"/>
-        <line x1="6.6" y1="7.8" x2="6.9" y2="12.4" stroke-width="1.35"/>
-        <line x1="9.4" y1="7.8" x2="9.1" y2="12.4" stroke-width="1.35"/>
+        <path d="M1.5 5.2V1.5H5.2" stroke-width="1.6"/>
+        <path d="M10.8 1.5H14.5V5.2" stroke-width="1.6"/>
+        <path d="M14.5 10.8V14.5H10.8" stroke-width="1.6"/>
+        <path d="M5.2 14.5H1.5V10.8" stroke-width="1.6"/>
+        <line x1="1.2" y1="8" x2="14.8" y2="8" stroke-width="1.85"/>
       </g>
     `;
   }
 
-  function iconImage(cx, cy, s, fg) {
+  function iconStamp(cx, cy, s, fg) {
+    return `
+      <g transform="${iconTransform(cx, cy, s)}" fill="${fg}" stroke="none">
+        <path d="M8 1.2C6.0 1.2 4.8 2.4 4.8 4.0C4.8 5.2 5.9 6.0 6.2 7.2L6.3 8.4H2.2C1.7 8.4 1.4 8.8 1.4 9.3V11.6H14.6V9.3C14.6 8.8 14.3 8.4 13.8 8.4H9.7L9.8 7.2C10.1 6.0 11.2 5.2 11.2 4.0C11.2 2.4 10.0 1.2 8 1.2Z"/>
+        <rect x="2.2" y="13.2" width="11.6" height="1.7"/>
+      </g>
+    `;
+  }
+
+  function iconOverlay(cx, cy, s, fg, bg) {
+    return `
+      <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" stroke-linecap="square" stroke-linejoin="miter">
+        <rect x="5.4" y="5.4" width="9.0" height="9.0" fill="none" stroke-width="1.5"/>
+        <rect x="1.6" y="1.6" width="9.0" height="9.0" fill="${bg}" stroke-width="1.5"/>
+        <line x1="2.2" y1="5.6" x2="5.6" y2="2.2" stroke-width="1.15"/>
+        <line x1="2.2" y1="9.6" x2="9.6" y2="2.2" stroke-width="1.15"/>
+        <line x1="5.6" y1="10.0" x2="10.0" y2="5.6" stroke-width="1.15"/>
+      </g>
+    `;
+  }
+
+  function iconRender(cx, cy, s, fg) {
     return `
       <g transform="${iconTransform(cx, cy, s)}" stroke-linecap="square" stroke-linejoin="miter">
         <rect x="1.2" y="2.2" width="13.6" height="11.6" fill="none" stroke="${fg}" stroke-width="1.5"/>
@@ -728,13 +723,14 @@
     `;
   }
 
-  function iconMic(cx, cy, s, fg) {
+  function iconDelete(cx, cy, s, fg) {
     return `
-      <g transform="${iconTransform(cx, cy, s)}" stroke-linecap="square" stroke-linejoin="miter">
-        <rect x="5.6" y="1.2" width="4.8" height="7.6" rx="2.4" fill="${fg}"/>
-        <path d="M3.4 7.0V7.8A4.6 4.6 0 0 0 12.6 7.8V7.0" fill="none" stroke="${fg}" stroke-width="1.55"/>
-        <line x1="8" y1="12.4" x2="8" y2="14.6" stroke="${fg}" stroke-width="1.55"/>
-        <line x1="5.0" y1="14.6" x2="11.0" y2="14.6" stroke="${fg}" stroke-width="1.55"/>
+      <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+        <path d="M5.8 3.2V1.4H10.2V3.2" stroke-width="1.45"/>
+        <line x1="2.0" y1="3.6" x2="14.0" y2="3.6" stroke-width="1.65"/>
+        <polygon points="3.5,5.6 12.5,5.6 11.7,14.6 4.3,14.6" stroke-width="1.55" fill="none"/>
+        <line x1="6.6" y1="7.8" x2="6.9" y2="12.4" stroke-width="1.35"/>
+        <line x1="9.4" y1="7.8" x2="9.1" y2="12.4" stroke-width="1.35"/>
       </g>
     `;
   }
@@ -797,9 +793,9 @@
   /* =========================================================================
    * 5. GRID Card UI (Selected Design)
    *    - Square corners, zero decorative lines
-   *    - Exact 2.60 x 2.60 cell (10.11 x 10.11 mm) white square icon-only buttons
-   *    - Top bar: blank handwritten title zone (left) + Clear trash bin (right)
-   *    - Bottom bar: Capture + Print (left), bare card ID number (right)
+   *    - Exact 2.60 x 2.60 cell (9.8 x 9.8 mm) white square icon-only buttons
+   *    - Top bar: pen-fill ink swatch circle (left), blank title zone, bare card ID (right)
+   *    - Bottom bar: Scan, Stamp, Overlay, Render (left), Delete trash bin (right)
    * ========================================================================= */
   function wrapSquareButton(action, id, x, y, size, innerSvg, label) {
     return `
@@ -814,58 +810,59 @@
   function renderGridCard({ id, contentMode }) {
     const x0 = SAFE_X, y0 = SAFE_Y, w = SAFE_W, h = SAFE_H;
     const x1 = SAFE_X2, y1 = SAFE_Y2;
-    const s = 2.60;      // 2.60 cells = 10.11 mm exact square button
-    const sw = 0.12;     // 0.47 mm (~1.33 pt) crisp uniform structural grid line
+    const s = 2.60;      // 2.60 cells = 9.78 mm exact square button
+    const sw = 0.12;     // 0.45 mm (~1.28 pt) crisp uniform structural grid line
     const topY = y0 + s; // 6.10
     const botY = y1 - s; // 25.90
-    const iconS = 1.42;  // 5.52 mm bold print-legible icon
+    const iconS = 1.42;  // 5.34 mm bold print-legible icon
 
     // Top-left ink-color swatch circle (user fills with pen for AI ink-color detection)
     const swatchCx = x0 + s / 2;
     const swatchCy = y0 + s / 2;
     const swatchR = 0.78; // diameter 1.56c = 5.87 mm
 
-    // Top-right Clear square (trash bin, white background)
-    const cx = x1 - s;
-    const clearSvg = `
+    // Bottom-left #1 Scan square (1A)
+    const scanX = x0;
+    const scanSvg = `
       <g>
-        <rect x="${cx}" y="${y0}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconTrash(cx + s / 2, y0 + s / 2, iconS, "#000")}
+        <rect x="${scanX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconScan(scanX + s / 2, botY + s / 2, iconS, "#000")}
       </g>
     `;
 
-    // Bottom-left Capture square (white background)
-    const capSvg = `
+    // Bottom-left #2 Stamp square (2A)
+    const stampX = x0 + s;
+    const stampSvg = `
       <g>
-        <rect x="${x0}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconCapture(x0 + s / 2, botY + s / 2, iconS, "#000")}
+        <rect x="${stampX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconStamp(stampX + s / 2, botY + s / 2, iconS, "#000")}
       </g>
     `;
 
-    // Bottom-left #2 Print square (white background)
-    const px = x0 + s;
-    const prtSvg = `
+    // Bottom-left #3 Overlay square (3A)
+    const overlayX = x0 + 2 * s;
+    const overlaySvg = `
       <g>
-        <rect x="${px}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconPrint(px + s / 2, botY + s / 2, iconS, "#000", "#fff")}
+        <rect x="${overlayX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconOverlay(overlayX + s / 2, botY + s / 2, iconS, "#000", "#fff")}
       </g>
     `;
 
-    // Bottom-left #3 Image square (white background)
-    const ix = x0 + 2 * s;
-    const imgSvg = `
+    // Bottom-left #4 Render square (4A)
+    const renderX = x0 + 3 * s;
+    const renderSvg = `
       <g>
-        <rect x="${ix}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconImage(ix + s / 2, botY + s / 2, iconS, "#000")}
+        <rect x="${renderX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconRender(renderX + s / 2, botY + s / 2, iconS, "#000")}
       </g>
     `;
 
-    // Bottom-left #4 Microphone square (white background)
-    const mx = x0 + 3 * s;
-    const micSvg = `
+    // Bottom-right Delete square (5A)
+    const delX = x1 - s;
+    const deleteSvg = `
       <g>
-        <rect x="${mx}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconMic(mx + s / 2, botY + s / 2, iconS, "#000")}
+        <rect x="${delX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconDelete(delX + s / 2, botY + s / 2, iconS, "#000")}
       </g>
     `;
 
@@ -879,19 +876,19 @@
       <!-- Top-left pen-fill ink color swatch circle -->
       <circle cx="${swatchCx}" cy="${swatchCy}" r="${swatchR}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
 
+      <!-- Top-right card ID number (number only) -->
+      <text x="${x1 - 0.72}" y="${y0 + s / 2 + 0.36}" text-anchor="end" fill="#000"
+        font-family="${FONT_MONO}" font-size="1.05" font-weight="600">${id}</text>
+
       <!-- Middle workspace sample (top bar title area stays pure blank paper) -->
       ${workspaceSample(contentMode, topY + 0.3, botY - 0.3)}
 
-      <!-- Bottom-right card ID number (number only) -->
-      <text x="${x1 - 0.72}" y="${botY + s / 2 + 0.36}" text-anchor="end" fill="#000"
-        font-family="${FONT_MONO}" font-size="1.05" font-weight="600">${id}</text>
-
       <!-- Square icon-only buttons -->
-      ${wrapSquareButton("clear", id, cx, y0, s, clearSvg, "Clear")}
-      ${wrapSquareButton("capture", id, x0, botY, s, capSvg, "Capture")}
-      ${wrapSquareButton("print", id, px, botY, s, prtSvg, "Print")}
-      ${wrapSquareButton("image", id, ix, botY, s, imgSvg, "Image")}
-      ${wrapSquareButton("mic", id, mx, botY, s, micSvg, "Microphone")}
+      ${wrapSquareButton("scan", id, scanX, botY, s, scanSvg, "Scan")}
+      ${wrapSquareButton("stamp", id, stampX, botY, s, stampSvg, "Stamp")}
+      ${wrapSquareButton("overlay", id, overlayX, botY, s, overlaySvg, "Overlay")}
+      ${wrapSquareButton("render", id, renderX, botY, s, renderSvg, "Render")}
+      ${wrapSquareButton("delete", id, delX, botY, s, deleteSvg, "Delete")}
     `;
   }
 

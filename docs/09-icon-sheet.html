@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Card UI Icon Sheet — Scan · Stamp · Overlay · Render · Delete</title>
+<style>
+  :root {
+    --bg: #e7e7e3;
+    --panel: #f7f7f4;
+    --paper: #ffffff;
+    --ink: #0f0f0f;
+    --muted: #555550;
+    --line: #cfcfc8;
+    --strong: #111111;
+    --accent: #0057e7;
+    --ui: "Inter", "Helvetica Neue", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.45 var(--ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Top Bar ---- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(247, 247, 244, 0.95);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar-inner {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font: 700 15px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .spec-pill {
+    font: 500 11.5px/1 var(--mono);
+    color: var(--muted);
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+  }
+
+  .selection-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 600 12px/1 var(--mono);
+  }
+
+  .selection-code {
+    background: #111;
+    color: #fff;
+    padding: 7px 11px;
+    letter-spacing: 0.06em;
+  }
+
+  .btn-copy {
+    appearance: none;
+    border: 1.5px solid #111;
+    background: #fff;
+    color: #111;
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 7px 11px;
+    cursor: pointer;
+  }
+  .btn-copy:hover { background: #111; color: #fff; }
+
+  /* ---- Workspace ---- */
+  main {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 20px 24px 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 24px;
+    align-items: start;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* ---- Meaning Group ---- */
+  .group {
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+
+  .group-head {
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .group-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .num-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    background: #111;
+    color: #fff;
+    font: 700 13px/1 var(--mono);
+  }
+
+  .group-head h2 {
+    margin: 0;
+    font: 700 14px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .slot-tag {
+    font: 500 11px/1 var(--mono);
+    color: var(--muted);
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 3px 7px;
+    text-transform: uppercase;
+  }
+
+  .group-desc {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* ---- Option Cards Grid ---- */
+  .options {
+    padding: 14px 16px 16px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .opt {
+    appearance: none;
+    text-align: left;
+    background: #fff;
+    border: 1.5px solid var(--line);
+    padding: 10px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 110ms ease, box-shadow 110ms ease;
+    color: var(--ink);
+  }
+
+  .opt:hover {
+    border-color: #666;
+  }
+
+  .opt.is-selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: #fbfdff;
+  }
+
+  .opt-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .opt-code {
+    font: 700 12px/1 var(--mono);
+    padding: 3px 6px;
+    background: #f0f0ec;
+    border: 1px solid #d5d5ce;
+  }
+
+  .opt.is-selected .opt-code {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .opt-mini-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: 500 9.5px/1 var(--mono);
+    color: var(--muted);
+  }
+
+  .opt-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 6px;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.06) 1px, transparent 0) 0 0 / 10px 10px,
+      #f8f8f5;
+    border: 1px solid #e6e6e0;
+  }
+
+  /* Simulated physical square button frame (scaled 3x for crisp inspection) */
+  .btn-frame-lg {
+    width: 74px;
+    height: 74px;
+    background: #fff;
+    border: 2px solid #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-frame-lg svg {
+    width: 42px;
+    height: 42px;
+    display: block;
+  }
+
+  /* Approximate 1:1 physical print scale (~10.1 mm square, ~5.5 mm icon) */
+  .btn-frame-1x {
+    width: 28px;
+    height: 28px;
+    background: #fff;
+    border: 1.2px solid #000;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-frame-1x svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+
+  .opt-name {
+    font: 700 12px/1.25 var(--ui);
+    color: var(--ink);
+  }
+
+  .opt-note {
+    font: 400 11px/1.35 var(--ui);
+    color: var(--muted);
+  }
+
+  /* ---- Sticky Live Card Preview ---- */
+  .preview-pane {
+    position: sticky;
+    top: 72px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .preview-head {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .preview-head h2 {
+    margin: 0;
+    font: 700 13px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .preview-stage {
+    padding: 18px;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.08) 1px, transparent 0) 0 0 / 14px 14px,
+      #dbdbd6;
+    display: flex;
+    justify-content: center;
+  }
+
+  .card-physical {
+    width: 100%;
+    max-width: 310px;
+    aspect-ratio: 27 / 35;
+    background: #fff;
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.14),
+      0 10px 24px rgba(0, 0, 0, 0.14);
+  }
+
+  .card-physical svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .layout-map {
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--line);
+    font: 500 11.5px/1.55 var(--mono);
+    color: var(--muted);
+  }
+
+  .layout-map div {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid #e3e3dc;
+    padding: 4px 0;
+  }
+
+  .layout-map div:last-child { border-bottom: 0; }
+  .layout-map strong { color: var(--ink); }
+
+  @media (max-width: 1220px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    .preview-pane { position: static; }
+  }
+
+  @media (max-width: 860px) {
+    .options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>Card Icon Sheet</h1>
+      <span class="spec-pill">1-Bit Monochrome · 16×16 Grid · 5.5 mm Print Scale</span>
+    </div>
+    <div class="selection-bar">
+      <span>Selected:</span>
+      <span class="selection-code" id="sel-code">1A · 2A · 3A · 4A · 5A</span>
+      <button class="btn-copy" id="btn-copy" type="button">Copy Picks</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="rows" id="rows"></section>
+
+  <aside class="preview-pane">
+    <div class="preview-head">
+      <h2>Reorganized Card</h2>
+      <span class="slot-tag">Live Preview</span>
+    </div>
+    <div class="preview-stage">
+      <div class="card-physical" id="card-preview"></div>
+    </div>
+    <div class="layout-map">
+      <div><span>Top Left</span><strong>Ink Swatch Circle</strong></div>
+      <div><span>Top Right</span><strong>Card ID (0)</strong></div>
+      <div><span>Bottom Left</span><strong id="map-bot-left">1A · 2A · 3A · 4A</strong></div>
+      <div><span>Bottom Right</span><strong id="map-bot-right">5A (Delete)</strong></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  /* =========================================================================
+   * Precision 1-Bit Vector Icons (16×16 viewBox, pure black #000 on white #fff)
+   * Designed for 5.5 mm print height inside a 10.1 mm square GRID button.
+   * ========================================================================= */
+  const ICON_GROUPS = [
+    {
+      num: 1,
+      id: "scan",
+      title: "Scan",
+      slot: "Bottom Left #1",
+      desc: "Replaces Capture — pan/sweep the card window across the desk to scan a region.",
+      options: [
+        {
+          letter: "A",
+          name: "Brackets + Scan Bar",
+          note: "Corner viewfinder brackets with a bold laser sweep bar across the middle.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.5 5.2V1.5H5.2" stroke-width="1.6"/>
+              <path d="M10.8 1.5H14.5V5.2" stroke-width="1.6"/>
+              <path d="M14.5 10.8V14.5H10.8" stroke-width="1.6"/>
+              <path d="M5.2 14.5H1.5V10.8" stroke-width="1.6"/>
+              <line x1="1.2" y1="8" x2="14.8" y2="8" stroke-width="1.85"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Dashed Marquee + Beam",
+          note: "Dashed bounding rectangle with a solid horizontal scan bar — directly matches panning bbox.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="2.0" y="2.0" width="12.0" height="12.0" stroke-width="1.4" stroke-dasharray="2.4 2.0"/>
+              <line x1="1.0" y1="8.0" x2="15.0" y2="8.0" stroke-width="2.0"/>
+              <line x1="4.0" y1="5.2" x2="12.0" y2="5.2" stroke-width="0.95"/>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Page + Laser Beam",
+          note: "Classic document scanner: upright sheet intersected by an overhanging scan line.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M3.4 6.0V1.6H12.6V6.0" stroke-width="1.5"/>
+              <path d="M3.4 10.4V14.4H12.6V10.4" stroke-width="1.5"/>
+              <line x1="1.0" y1="8.2" x2="15.0" y2="8.2" stroke-width="1.95"/>
+              <line x1="5.6" y1="4.2" x2="10.4" y2="4.2" stroke-width="1.15"/>
+              <line x1="5.6" y1="12.0" x2="9.4" y2="12.0" stroke-width="1.15"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Brackets + Scan Grid",
+          note: "Four corner brackets framing a crisp 2×2 area-sampling grid (CV / spatial scan).",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.4 4.8V1.4H4.8" stroke-width="1.6"/>
+              <path d="M11.2 1.4H14.6V4.8" stroke-width="1.6"/>
+              <path d="M14.6 11.2V14.6H11.2" stroke-width="1.6"/>
+              <path d="M4.8 14.6H1.4V11.2" stroke-width="1.6"/>
+              <rect x="4.6" y="4.6" width="6.8" height="6.8" stroke-width="1.35"/>
+              <line x1="8" y1="4.6" x2="8" y2="11.4" stroke-width="1.15"/>
+              <line x1="4.6" y1="8" x2="11.4" y2="8" stroke-width="1.15"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Sweep Beam + Motion",
+          note: "Corner brackets with a sweeping beam and subtle trailing motion lines.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.4 4.8V1.4H4.8" stroke-width="1.55"/>
+              <path d="M11.2 1.4H14.6V4.8" stroke-width="1.55"/>
+              <path d="M14.6 11.2V14.6H11.2" stroke-width="1.55"/>
+              <path d="M4.8 14.6H1.4V11.2" stroke-width="1.55"/>
+              <line x1="2.4" y1="10.2" x2="13.6" y2="10.2" stroke-width="2.0"/>
+              <line x1="4.2" y1="7.2" x2="11.8" y2="7.2" stroke-width="1.05" stroke-dasharray="1.8 1.5"/>
+              <line x1="5.6" y1="4.8" x2="10.4" y2="4.8" stroke-width="0.95" stroke-dasharray="1.4 1.6"/>
+            </g>`,
+        },
+      ],
+    },
+
+    {
+      num: 2,
+      id: "stamp",
+      title: "Stamp",
+      slot: "Bottom Left #2",
+      desc: "Replaces Printer — stamps a copy of the card's ink or captured lines onto the canvas.",
+      options: [
+        {
+          letter: "A",
+          name: "Classic Rubber Stamp",
+          note: "Solid ergonomic handle + wide rectangular plate + crisp ink impression bar underneath.",
+          svg: (fg) => `
+            <g fill="${fg}" stroke="none">
+              <path d="M8 1.2C6.0 1.2 4.8 2.4 4.8 4.0C4.8 5.2 5.9 6.0 6.2 7.2L6.3 8.4H2.2C1.7 8.4 1.4 8.8 1.4 9.3V11.6H14.6V9.3C14.6 8.8 14.3 8.4 13.8 8.4H9.7L9.8 7.2C10.1 6.0 11.2 5.2 11.2 4.0C11.2 2.4 10.0 1.2 8 1.2Z"/>
+              <rect x="2.2" y="13.2" width="11.6" height="1.7"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Outlined Handle + Ink Pad",
+          note: "Outlined stamp body with solid black rubber base — lighter weight, crisp geometric lines.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M6.4 8.2L6.0 5.5C5.2 4.8 4.8 4.0 4.8 3.2A3.2 2.2 0 0 1 11.2 3.2C11.2 4.0 10.8 4.8 10.0 5.5L9.6 8.2" stroke-width="1.5"/>
+              <rect x="1.8" y="8.2" width="12.4" height="3.2" fill="${fg}" stroke="none"/>
+              <line x1="2.0" y1="13.8" x2="14.0" y2="13.8" stroke-width="1.75"/>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Geometric Knob Stamp",
+          note: "Architectural Bauhaus silhouette: circular knob, tapered stem, sharp block base, imprint line.",
+          svg: (fg) => `
+            <g fill="${fg}" stroke="none">
+              <circle cx="8" cy="3.6" r="2.5"/>
+              <polygon points="6.6,5.4 9.4,5.4 10.2,8.8 5.8,8.8"/>
+              <rect x="1.6" y="8.6" width="12.8" height="3.0"/>
+              <rect x="2.2" y="13.3" width="11.6" height="1.6"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Stamp + Press Arrow",
+          note: "Flat stamp block with a downward press arrow emphasizing 'imprint onto canvas'.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <line x1="8" y1="1.4" x2="8" y2="6.6" stroke-width="1.7"/>
+              <polyline points="5.2,4.4 8,7.2 10.8,4.4" stroke-width="1.65"/>
+              <rect x="2.0" y="9.0" width="12.0" height="2.8" fill="${fg}" stroke="none"/>
+              <line x1="1.6" y1="14.0" x2="14.4" y2="14.0" stroke-width="1.7"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Hollow Profile Stamp",
+          note: "Pure 1-bit outline stamp silhouette + solid ink strip underneath (very clean at 5.5 mm).",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M5.4 3.6A2.6 2.3 0 0 1 10.6 3.6C10.6 4.8 9.6 5.5 9.4 6.8V8.4H13.8V11.2H2.2V8.4H6.6V6.8C6.4 5.5 5.4 4.8 5.4 3.6Z" stroke-width="1.5"/>
+              <rect x="2.2" y="13.1" width="11.6" height="1.8" fill="${fg}" stroke="none"/>
+            </g>`,
+        },
+      ],
+    },
+
+    {
+      num: 3,
+      id: "overlay",
+      title: "Overlay",
+      slot: "Bottom Left #3",
+      desc: "Replaces old Image button — adds a half-transparent tracing layer on top of the card.",
+      options: [
+        {
+          letter: "A",
+          name: "Hatched Translucent Layer",
+          note: "Solid base square beneath an offset diagonal-hatched front square (classic 1-bit translucency).",
+          svg: (fg, bg) => `
+            <g stroke="${fg}" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="5.4" y="5.4" width="9.0" height="9.0" fill="none" stroke-width="1.5"/>
+              <rect x="1.6" y="1.6" width="9.0" height="9.0" fill="${bg}" stroke-width="1.5"/>
+              <line x1="2.2" y1="5.6" x2="5.6" y2="2.2" stroke-width="1.15"/>
+              <line x1="2.2" y1="9.6" x2="9.6" y2="2.2" stroke-width="1.15"/>
+              <line x1="5.6" y1="10.0" x2="10.0" y2="5.6" stroke-width="1.15"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Alpha Checker Overlap",
+          note: "Universal transparency checkerboard inside the upper overlapping layer (Photoshop / Figma style).",
+          svg: (fg, bg) => `
+            <g stroke="${fg}" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="5.4" y="5.4" width="9.0" height="9.0" fill="none" stroke-width="1.5"/>
+              <rect x="1.6" y="1.6" width="9.0" height="9.0" fill="${bg}" stroke-width="1.5"/>
+              <g fill="${fg}" stroke="none">
+                <rect x="2.5" y="2.5" width="2.4" height="2.4"/>
+                <rect x="7.3" y="2.5" width="2.4" height="2.4"/>
+                <rect x="4.9" y="4.9" width="2.4" height="2.4"/>
+                <rect x="2.5" y="7.3" width="2.4" height="2.4"/>
+                <rect x="7.3" y="7.3" width="2.4" height="2.4"/>
+              </g>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Stacked Isometric Layers",
+          note: "CAD/GIS layers stack: solid bottom card plane with a crisp hollow/ghosted top plane hovering above.",
+          svg: (fg, bg) => `
+            <g stroke="${fg}" stroke-linecap="square" stroke-linejoin="miter">
+              <polygon points="8,7.0 14.6,10.6 8,14.2 1.4,10.6" fill="${fg}" stroke="none"/>
+              <polygon points="8,1.8 14.6,5.4 8,9.0 1.4,5.4" fill="${bg}" stroke="${fg}" stroke-width="1.5"/>
+              <line x1="5.6" y1="5.4" x2="10.4" y2="5.4" stroke-width="1.05" stroke-dasharray="1.4 1.4"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Onion-Skin Dashed Layer",
+          note: "Solid back card + offset dashed ghost frame in front — classic animation & tracing overlay icon.",
+          svg: (fg, bg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="5.2" y="5.2" width="9.2" height="9.2" stroke-width="1.55"/>
+              <rect x="1.6" y="1.6" width="9.2" height="9.2" fill="${bg}" stroke="none"/>
+              <rect x="1.6" y="1.6" width="9.2" height="9.2" stroke-width="1.5" stroke-dasharray="2.3 1.9"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Half-Tone Overlay + Trace",
+          note: "Card frame with a diagonal translucent veil across the top-left half and a tracing guide line inside.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.8" y="1.8" width="12.4" height="12.4" stroke-width="1.55"/>
+              <line x1="1.8" y1="14.2" x2="14.2" y2="1.8" stroke-width="1.45"/>
+              <line x1="2.2" y1="6.4" x2="6.4" y2="2.2" stroke-width="1.15"/>
+              <line x1="2.2" y1="10.4" x2="10.4" y2="2.2" stroke-width="1.15"/>
+              <path d="M8.6 11.4C9.4 9.2 11.0 9.0 12.2 11.0" stroke-width="1.35" stroke-dasharray="1.5 1.3"/>
+            </g>`,
+        },
+      ],
+    },
+
+    {
+      num: 4,
+      id: "render",
+      title: "Render",
+      slot: "Bottom Left #4",
+      desc: "Uses the picture frame metaphor — generate a rendered image from the card.",
+      options: [
+        {
+          letter: "A",
+          name: "Classic Picture Frame (Current)",
+          note: "Your existing icon from 08-card-exp.html — rectangular frame, sun dot, solid mountain peaks.",
+          svg: (fg) => `
+            <g stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.2" y="2.2" width="13.6" height="11.6" fill="none" stroke="${fg}" stroke-width="1.5"/>
+              <circle cx="5.0" cy="5.7" r="1.25" fill="${fg}"/>
+              <polygon points="2.2,13.0 6.4,8.2 9.2,10.8 11.3,8.6 13.8,13.0" fill="${fg}"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Picture Frame + Sparkle",
+          note: "Picture frame with a crisp 4-point render sparkle in place of the sun — signals AI/rendered output.",
+          svg: (fg) => `
+            <g stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.2" y="2.0" width="13.6" height="12.0" fill="none" stroke="${fg}" stroke-width="1.5"/>
+              <path d="M5.2 3.7L5.8 5.4L7.5 6.0L5.8 6.6L5.2 8.3L4.6 6.6L2.9 6.0L4.6 5.4Z" fill="${fg}"/>
+              <polygon points="2.2,13.2 6.8,8.4 9.4,10.9 11.4,8.8 13.8,13.2" fill="${fg}"/>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Gallery Matted Frame",
+          note: "Square gallery frame with corner bevels and clean minimalist sun + mountain artwork inside.",
+          svg: (fg) => `
+            <g stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.3" y="1.3" width="13.4" height="13.4" fill="none" stroke="${fg}" stroke-width="1.55"/>
+              <rect x="3.5" y="3.5" width="9.0" height="9.0" fill="none" stroke="${fg}" stroke-width="0.95"/>
+              <circle cx="6.0" cy="6.1" r="1.0" fill="${fg}"/>
+              <polygon points="4.1,12.0 7.1,8.5 9.1,10.3 10.4,8.9 11.9,12.0" fill="${fg}"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Render Frame + Crop Ticks",
+          note: "Framed image with CAD/studio corner crop marks around the border.",
+          svg: (fg) => `
+            <g stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="2.6" y="2.6" width="10.8" height="10.8" fill="none" stroke="${fg}" stroke-width="1.5"/>
+              <g stroke="${fg}" stroke-width="1.2">
+                <line x1="1.0" y1="2.6" x2="2.6" y2="2.6"/><line x1="2.6" y1="1.0" x2="2.6" y2="2.6"/>
+                <line x1="13.4" y1="2.6" x2="15.0" y2="2.6"/><line x1="13.4" y1="1.0" x2="13.4" y2="2.6"/>
+                <line x1="1.0" y1="13.4" x2="2.6" y2="13.4"/><line x1="2.6" y1="13.4" x2="2.6" y2="15.0"/>
+                <line x1="13.4" y1="13.4" x2="15.0" y2="13.4"/><line x1="13.4" y1="13.4" x2="13.4" y2="15.0"/>
+              </g>
+              <circle cx="5.8" cy="5.8" r="1.1" fill="${fg}"/>
+              <polygon points="3.4,12.6 6.8,8.5 9.1,10.6 10.7,8.9 12.6,12.6" fill="${fg}"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Architectural Line Frame",
+          note: "Pure stroke-only square frame, hollow sun ring, and crisp geometric line mountains.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.5" y="1.5" width="13.0" height="13.0" stroke-width="1.55"/>
+              <circle cx="5.3" cy="5.4" r="1.35" stroke-width="1.35"/>
+              <polyline points="2.2,12.6 6.4,8.2 9.2,10.8 11.4,8.5 13.8,11.6" stroke-width="1.45"/>
+            </g>`,
+        },
+      ],
+    },
+
+    {
+      num: 5,
+      id: "delete",
+      title: "Delete",
+      slot: "Bottom Right",
+      desc: "Clears captured/assigned content from the card (moved to bottom-right away from creation tools).",
+      options: [
+        {
+          letter: "A",
+          name: "Classic Trash Bin (Current)",
+          note: "Your existing icon from 08-card-exp.html — top handle, lid bar, tapered body, two inner ribs.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M5.8 3.2V1.4H10.2V3.2" stroke-width="1.45"/>
+              <line x1="2.0" y1="3.6" x2="14.0" y2="3.6" stroke-width="1.65"/>
+              <polygon points="3.5,5.6 12.5,5.6 11.7,14.6 4.3,14.6" stroke-width="1.55" fill="none"/>
+              <line x1="6.6" y1="7.8" x2="6.9" y2="12.4" stroke-width="1.35"/>
+              <line x1="9.4" y1="7.8" x2="9.1" y2="12.4" stroke-width="1.35"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Solid Trash Bin",
+          note: "High-contrast solid black bin body with crisp negative-space ribs — balances solid Stamp nicely.",
+          svg: (fg, bg) => `
+            <g stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M5.8 3.1V1.4H10.2V3.1" fill="none" stroke="${fg}" stroke-width="1.5"/>
+              <line x1="1.8" y1="3.6" x2="14.2" y2="3.6" stroke="${fg}" stroke-width="1.7"/>
+              <polygon points="3.2,5.3 12.8,5.3 11.9,14.8 4.1,14.8" fill="${fg}"/>
+              <line x1="6.5" y1="7.5" x2="6.8" y2="12.6" stroke="${bg}" stroke-width="1.4"/>
+              <line x1="9.5" y1="7.5" x2="9.2" y2="12.6" stroke="${bg}" stroke-width="1.4"/>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Square-Grid Bin",
+          note: "Straight vertical sides — strictly aligned with the square-corner GRID card geometry.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M5.8 3.2V1.4H10.2V3.2" stroke-width="1.45"/>
+              <line x1="2.0" y1="3.6" x2="14.0" y2="3.6" stroke-width="1.65"/>
+              <rect x="3.6" y="5.6" width="8.8" height="9.0" stroke-width="1.55"/>
+              <line x1="6.6" y1="7.8" x2="6.6" y2="12.4" stroke-width="1.35"/>
+              <line x1="9.4" y1="7.8" x2="9.4" y2="12.4" stroke-width="1.35"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Trash Bin + X",
+          note: "Tapered bin with a crisp diagonal X inside the body for unmistakable 'clear / delete'.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M5.8 3.2V1.4H10.2V3.2" stroke-width="1.45"/>
+              <line x1="2.0" y1="3.6" x2="14.0" y2="3.6" stroke-width="1.65"/>
+              <polygon points="3.4,5.6 12.6,5.6 11.8,14.6 4.2,14.6" stroke-width="1.55"/>
+              <line x1="6.2" y1="8.2" x2="9.8" y2="11.8" stroke-width="1.45"/>
+              <line x1="9.8" y1="8.2" x2="6.2" y2="11.8" stroke-width="1.45"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Minimal Bold Cross",
+          note: "Ultra-clean geometric X — pure Swiss minimalism, maximum legibility at small print sizes.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <line x1="3.0" y1="3.0" x2="13.0" y2="13.0" stroke-width="2.1"/>
+              <line x1="13.0" y1="3.0" x2="3.0" y2="13.0" stroke-width="2.1"/>
+            </g>`,
+        },
+      ],
+    },
+  ];
+
+  // Current selection (default A for every row)
+  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A" };
+
+  function getOption(num, letter) {
+    const g = ICON_GROUPS.find((x) => x.num === num);
+    return g.options.find((o) => o.letter === letter);
+  }
+
+  /* =========================================================================
+   * Render Option Sheet Rows
+   * ========================================================================= */
+  const rowsEl = document.getElementById("rows");
+
+  function renderRows() {
+    rowsEl.innerHTML = ICON_GROUPS.map((g) => {
+      const cardsHtml = g.options
+        .map((opt) => {
+          const code = `${g.num}${opt.letter}`;
+          const selected = picks[g.num] === opt.letter ? " is-selected" : "";
+          const inner = opt.svg("#000", "#fff");
+          return `
+            <button type="button" class="opt${selected}" data-num="${g.num}" data-letter="${opt.letter}">
+              <div class="opt-top">
+                <span class="opt-code">${code}</span>
+                <span class="opt-mini-wrap" title="Approx. 1:1 print scale">
+                  1:1
+                  <span class="btn-frame-1x">
+                    <svg viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>
+                  </span>
+                </span>
+              </div>
+              <div class="opt-preview">
+                <div class="btn-frame-lg">
+                  <svg viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>
+                </div>
+              </div>
+              <div class="opt-name">${opt.name}</div>
+              <div class="opt-note">${opt.note}</div>
+            </button>
+          `;
+        })
+        .join("");
+
+      return `
+        <article class="group">
+          <div class="group-head">
+            <div class="group-title">
+              <span class="num-badge">${g.num}</span>
+              <h2>${g.title}</h2>
+              <span class="slot-tag">${g.slot}</span>
+            </div>
+            <p class="group-desc">${g.desc}</p>
+          </div>
+          <div class="options">${cardsHtml}</div>
+        </article>
+      `;
+    }).join("");
+  }
+
+  /* =========================================================================
+   * Minimal Authentic Marker Border + Reorganized Card Live Preview
+   * ========================================================================= */
+  function buildMarkerRects() {
+    // Representative 24×32 marker border silhouette (faithful geometry: 2-cell ring, 1.5c outer quiet zone)
+    const cells = [];
+    for (let x = 0; x < 24; x++) {
+      for (let y = 0; y < 32; y++) {
+        if (x >= 2 && x < 22 && y >= 2 && y < 30) continue;
+        // Solid outer perimeter (1-cell ring), deterministic checkerboard/data pattern on inner ring
+        const outer = x === 0 || x === 23 || y === 0 || y === 31;
+        const corner = (x < 2 || x >= 22) && (y < 2 || y >= 30);
+        const bit = ((x * 7 + y * 13 + (x ^ y) * 3) % 5) < 3;
+        if (outer || corner || bit) {
+          cells.push(`<rect x="${x}" y="${y}" width="1.01" height="1.01"/>`);
+        }
+      }
+    }
+    return `<g fill="#000">${cells.join("")}</g>`;
+  }
+
+  const MARKER_SVG = buildMarkerRects();
+
+  function iconInCard(opt, cx, cy, s) {
+    const scale = s / 16;
+    return `<g transform="translate(${cx - s / 2} ${cy - s / 2}) scale(${scale})">${opt.svg("#000", "#fff")}</g>`;
+  }
+
+  function renderCardPreview() {
+    const x0 = 3.5, y0 = 3.5, w = 17.0, h = 25.0;
+    const x1 = x0 + w, y1 = y0 + h;
+    const s = 2.60;
+    const sw = 0.12;
+    const topY = y0 + s; // 6.10
+    const botY = y1 - s; // 25.90
+    const iconS = 1.42;
+
+    const scanOpt = getOption(1, picks[1]);
+    const stampOpt = getOption(2, picks[2]);
+    const overlayOpt = getOption(3, picks[3]);
+    const renderOpt = getOption(4, picks[4]);
+    const delOpt = getOption(5, picks[5]);
+
+    const botLeft = [
+      { x: x0 + 0 * s, opt: scanOpt },
+      { x: x0 + 1 * s, opt: stampOpt },
+      { x: x0 + 2 * s, opt: overlayOpt },
+      { x: x0 + 3 * s, opt: renderOpt },
+    ];
+    const delX = x1 - s;
+
+    const buttonsSvg = [
+      ...botLeft.map(
+        (b) => `
+          <rect x="${b.x}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+          ${iconInCard(b.opt, b.x + s / 2, botY + s / 2, iconS)}
+        `,
+      ),
+      `
+        <rect x="${delX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconInCard(delOpt, delX + s / 2, botY + s / 2, iconS)}
+      `,
+    ].join("");
+
+    document.getElementById("card-preview").innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.5 -1.5 27 35">
+        <rect x="-1.5" y="-1.5" width="27" height="35" fill="#fff"/>
+        ${MARKER_SVG}
+        <!-- Outer structural frame -->
+        <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        <line x1="${x0}" y1="${topY}" x2="${x1}" y2="${topY}" stroke="#000" stroke-width="${sw}"/>
+        <line x1="${x0}" y1="${botY}" x2="${x1}" y2="${botY}" stroke="#000" stroke-width="${sw}"/>
+
+        <!-- Top Left: pen-fill ink swatch circle -->
+        <circle cx="${x0 + s / 2}" cy="${y0 + s / 2}" r="0.78" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+
+        <!-- Top Right: bare card ID number -->
+        <text x="${x1 - 0.72}" y="${y0 + s / 2 + 0.36}" text-anchor="end" fill="#000"
+          font-family="'JetBrains Mono','IBM Plex Mono',ui-monospace,monospace" font-size="1.05" font-weight="600">0</text>
+
+        <!-- Bottom Left (Scan, Stamp, Overlay, Render) + Bottom Right (Delete) -->
+        ${buttonsSvg}
+      </svg>
+    `;
+
+    const summary = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]} · 5${picks[5]}`;
+    document.getElementById("sel-code").textContent = summary;
+    document.getElementById("map-bot-left").textContent = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]}`;
+    document.getElementById("map-bot-right").textContent = `5${picks[5]} (Delete)`;
+  }
+
+  rowsEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".opt");
+    if (!btn) return;
+    picks[Number(btn.dataset.num)] = btn.dataset.letter;
+    renderRows();
+    renderCardPreview();
+  });
+
+  document.getElementById("btn-copy").addEventListener("click", async () => {
+    const text = document.getElementById("sel-code").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      const b = document.getElementById("btn-copy");
+      b.textContent = "Copied!";
+      setTimeout(() => (b.textContent = "Copy Picks"), 1100);
+    } catch {}
+  });
+
+  renderRows();
+  renderCardPreview();
+})();
+</script>
+</body>
+</html>

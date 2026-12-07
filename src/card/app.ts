@@ -49,14 +49,20 @@ import {
 type CardEventHandlers = Record<CardButtonId, (event: CardButtonEvent) => void>;
 
 const cardEventHandlers: CardEventHandlers = {
-  clear(_event) {
-    // Clearing assigned captured content is handled in the CV loop when the event fires.
+  scan(_event) {
+    // Panning scan session start is handled in the CV loop when the event fires.
   },
-  capture(_event) {
-    // Panning capture session start is handled in the CV loop when the event fires.
+  stamp(_event) {
+    // Stamping live burst ink or assigned scanned content is handled in the CV loop when the event fires.
   },
-  print(_event) {
-    // Printing live burst ink or assigned captured content is handled in the CV loop when the event fires.
+  overlay(_event) {
+    // Placeholder: half-transparent tracing overlay toggle not implemented yet.
+  },
+  render(_event) {
+    // Placeholder: render action not implemented yet.
+  },
+  delete(_event) {
+    // Clearing assigned scanned content is handled in the CV loop when the event fires.
   },
 };
 
@@ -330,12 +336,14 @@ async function refreshCameras(): Promise<void> {
 }
 
 function applyOptions(): void {
+  const cellMm = +cellSel.value;
   tracker?.setOptions({
     camera: cameraIntrinsics,
-    cellMm: +cellSel.value,
+    cellMm,
     idCount: Math.max(4, Math.min(4096, +idsIn.value || 128)),
     minKnownBits: 14,
   });
+  inkExtractor.cellMm = cellMm;
   hover.dwellMs = Math.max(100, +dwellIn.value || 1000);
 }
 
@@ -521,16 +529,16 @@ async function loop(): Promise<void> {
 
         const { events, active } = hover.update(samples, now);
 
-        // Burst-capture physical pen ink during Print hold (only for cards without captured content).
+        // Burst-capture physical pen ink during Stamp hold (only for cards without scanned content).
         const burstStartMs = hover.dwellMs * 0.5;
         const capturingPrintIds = new Set<number>();
         for (const st of active) {
-          if (st.button === "print" && !st.triggered && st.elapsedMs >= burstStartMs && !capturedByCard.has(st.markerId)) {
+          if (st.button === "stamp" && !st.triggered && st.elapsedMs >= burstStartMs && !capturedByCard.has(st.markerId)) {
             capturingPrintIds.add(st.markerId);
           }
         }
         for (const ev of events) {
-          if (ev.button === "print" && !capturedByCard.has(ev.markerId)) capturingPrintIds.add(ev.markerId);
+          if (ev.button === "stamp" && !capturedByCard.has(ev.markerId)) capturingPrintIds.add(ev.markerId);
         }
         for (const [id, acc] of printBursts) {
           if (!capturingPrintIds.has(id) && acc.frameCount > 0) acc.reset();
@@ -577,9 +585,9 @@ async function loop(): Promise<void> {
           }
         }
 
-        // 3. Fire triggered events (Capture starts scanning, Print stamps ink/captured content, Clear wipes captured content).
+        // 3. Fire triggered events (Scan starts scanning, Stamp stamps ink/scanned content, Delete wipes scanned content).
         for (const ev of events) {
-          if (ev.button === "capture") {
+          if (ev.button === "scan") {
             const marker = markerById.get(ev.markerId);
             if (marker && !captureSession) {
               const initBox = cardWindowDeskBBox(view, marker.H);
@@ -595,13 +603,13 @@ async function loop(): Promise<void> {
                 appendEventLog(ev, "SCAN START");
               }
             }
-            cardEventHandlers.capture(ev);
-          } else if (ev.button === "print") {
+            cardEventHandlers.scan(ev);
+          } else if (ev.button === "stamp") {
             const marker = markerById.get(ev.markerId);
             const captured = capturedByCard.get(ev.markerId);
             if (captured && marker) {
               addPrintedCapturedInstance(ev.markerId, captured, view, marker.H);
-              appendEventLog(ev, "CAPTURED");
+              appendEventLog(ev, "SCANNED");
             } else {
               const acc = printBursts.get(ev.markerId);
               const burst = acc?.finalize(inkExtractor);
@@ -611,16 +619,19 @@ async function loop(): Promise<void> {
               acc?.reset();
               appendEventLog(ev);
             }
-            cardEventHandlers.print(ev);
-          } else if (ev.button === "clear") {
+            cardEventHandlers.stamp(ev);
+          } else if (ev.button === "delete") {
             const hadCap = capturedByCard.delete(ev.markerId);
             renderCardsPanel(grab.markers.map((m) => m.id));
-            appendEventLog(ev, hadCap ? "CLEARED CAP" : ev.hand);
-            cardEventHandlers.clear(ev);
+            appendEventLog(ev, hadCap ? "CLEARED SCAN" : ev.hand);
+            cardEventHandlers.delete(ev);
+          } else {
+            appendEventLog(ev);
+            cardEventHandlers[ev.button](ev);
           }
         }
 
-        // 4. Advance active Capture scan: expand canonical top-down bbox as card pans, finalize on button release.
+        // 4. Advance active Scan session: expand canonical top-down bbox as card pans, finalize on button release.
         if (captureSession) {
           const capId = captureSession.markerId;
           const capMarker = markerById.get(capId);
@@ -629,8 +640,8 @@ async function loop(): Promise<void> {
             const curBox = cardWindowDeskBBox(captureSession.lockedView, capMarker.H);
             if (curBox) unionBBox(captureSession.bbox, curBox);
           }
-          const stillOnCapture = samples.some((s) => s.markerId === capId && s.button === "capture");
-          if (stillOnCapture) {
+          const stillOnScan = samples.some((s) => s.markerId === capId && s.button === "scan");
+          if (stillOnScan) {
             captureSession.lastHoveredMs = now;
           }
 
@@ -640,7 +651,7 @@ async function loop(): Promise<void> {
             now - captureSession.lastCardSeenMs > 450;
 
           if (released) {
-            // Collect all extracted ink drawables in the extract layer (printed instances + other visible cards).
+            // Collect all extracted ink drawables in the extract layer (stamped instances + other visible cards).
             const sources: DeskInkDrawable[] = [...printedInstances];
             for (const other of grab.markers) {
               if (other.id === capId) continue;
@@ -677,12 +688,12 @@ async function loop(): Promise<void> {
             if (result) {
               capturedByCard.set(capId, result);
               appendEventLog(
-                { markerId: capId, button: "capture", hand: "Unknown", timestampMs: now },
+                { markerId: capId, button: "scan", hand: "Unknown", timestampMs: now },
                 `${Math.round(result.widthMm)}×${Math.round(result.heightMm)}mm`,
               );
             } else {
               appendEventLog(
-                { markerId: capId, button: "capture", hand: "Unknown", timestampMs: now },
+                { markerId: capId, button: "scan", hand: "Unknown", timestampMs: now },
                 "EMPTY",
               );
             }
@@ -873,9 +884,9 @@ function drawCardUiTopDown(
 
     if (center && st) {
       const [cx, cy] = center;
-      const isScanningCap = captureSession?.markerId === marker.id && btn.id === "capture";
+      const isScanningCap = captureSession?.markerId === marker.id && btn.id === "scan";
       const isBursting =
-        btn.id === "print" && !st.triggered && !capturedByCard.has(marker.id) && st.elapsedMs >= hover.dwellMs * 0.5;
+        btn.id === "stamp" && !st.triggered && !capturedByCard.has(marker.id) && st.elapsedMs >= hover.dwellMs * 0.5;
       const burstFrames = isBursting ? (printBursts.get(marker.id)?.frameCount ?? 0) : 0;
       const ringColor = isScanningCap ? "#00e5ff" : st.triggered ? "#00e676" : isBursting ? "#ffab00" : "#00e5ff";
 

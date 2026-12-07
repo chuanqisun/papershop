@@ -2,7 +2,7 @@
  * GRID paper card layout geometry (in 24x32 marker grid cell units) and
  * distortion-aware homography helpers for mapping between camera pixels and card buttons.
  *
- * Exact 1:1 coordinate match with docs/card-exp.html:
+ * Exact 1:1 coordinate match with docs/08-card-exp.html:
  *   SAFE area: x in [3.5, 20.5], y in [3.5, 28.5] (17 x 25 cells inside 1.5c inner quiet zone)
  *   Square buttons: 2.60 x 2.60 cells (9.8 x 9.8 mm on 4-up US Letter)
  */
@@ -19,7 +19,7 @@ export const CARD_GRID = {
   BUTTON_SIZE: 2.6,
 } as const;
 
-export type CardButtonId = "clear" | "capture" | "print";
+export type CardButtonId = "scan" | "stamp" | "overlay" | "render" | "delete";
 
 export type CardButtonDef = {
   id: CardButtonId;
@@ -79,11 +79,13 @@ export const CARD_CANVAS = {
   h: CARD_GRID.SAFE_H - 2 * S - 0.84,  // 18.96
 } as const;
 
-/** The 3 interactive square buttons on the GRID paper card. */
+/** The 5 interactive square buttons on the GRID paper card (bottom tray). */
 export const CARD_BUTTONS: readonly CardButtonDef[] = [
-  { id: "clear", label: "Clear", x: SX2 - S, y: SY, w: S, h: S },
-  { id: "capture", label: "Capture", x: SX, y: SY2 - S, w: S, h: S },
-  { id: "print", label: "Print", x: SX + S, y: SY2 - S, w: S, h: S },
+  { id: "scan", label: "Scan", x: SX, y: SY2 - S, w: S, h: S },
+  { id: "stamp", label: "Stamp", x: SX + S, y: SY2 - S, w: S, h: S },
+  { id: "overlay", label: "Overlay", x: SX + 2 * S, y: SY2 - S, w: S, h: S },
+  { id: "render", label: "Render", x: SX + 3 * S, y: SY2 - S, w: S, h: S },
+  { id: "delete", label: "Delete", x: SX2 - S, y: SY2 - S, w: S, h: S },
 ];
 
 /** Invert a row-major 3x3 matrix. Returns null if singular. */
