@@ -61,6 +61,8 @@ export type HandPoint = {
 export type HandDetection = {
   handedness: Handedness;
   score: number;
+  /** Optional persistent per-hand track ID assigned by the downstream One Euro tracker. */
+  trackId?: number;
   /** Raw MediaPipe normalized [0..1] landmarks (21 points). */
   normalized: NormalizedLandmark[];
   /** Image pixel-space landmarks (21 points). */

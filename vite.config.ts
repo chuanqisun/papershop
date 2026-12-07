@@ -37,6 +37,7 @@ export default defineConfig(({ command, mode }) => {
     define: {
       __DEV_GEMINI_API_KEY__: JSON.stringify(command === "serve" ? (devEnv.GEMINI_API_KEY ?? "") : ""),
       __DEV_ELEVENLABS_API_KEY__: JSON.stringify(command === "serve" ? (devEnv.ELEVENLABS_API_KEY ?? "") : ""),
+      __DEV_FAL_API_KEY__: JSON.stringify(command === "serve" ? (devEnv.FAL_AI_API_KEY ?? "") : ""),
     },
     build: {
       rollupOptions: {

@@ -15,6 +15,8 @@ const SAMPLE_RATE = 16000;
 const PCM_BUFFER_FRAMES = 2048; // 128 ms per chunk at 16 kHz
 const ELEVENLABS_API = "api.elevenlabs.io";
 const ELEVENLABS_KEY_STORAGE = "schema.elevenlabs_api_key";
+/** Hard-coded ISO-639-1 language code for ElevenLabs Scribe v2 Realtime speech detection. */
+const SPEECH_LANGUAGE_CODE = "en";
 
 export function getDevElevenLabsKey(): string {
   return typeof __DEV_ELEVENLABS_API_KEY__ === "string" ? __DEV_ELEVENLABS_API_KEY__.trim() : "";
@@ -304,6 +306,7 @@ export async function elevenLabsRealtimeTranscribe(
 
   const params = new URLSearchParams({
     model_id: "scribe_v2_realtime",
+    language_code: SPEECH_LANGUAGE_CODE,
     audio_format: `pcm_${SAMPLE_RATE}`,
     commit_strategy: "manual",
     token,

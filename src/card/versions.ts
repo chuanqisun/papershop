@@ -14,11 +14,11 @@
  *     to preview/arm a stop, then dwell for VERSION_DWELL_MS (1000 ms) while steady to commit.
  */
 
-import type { HandDetection } from "../cv/hand.ts";
+import type { HandDetection, Handedness } from "../cv/hand.ts";
 import type { ResolvedCamera } from "../cv/tracker.ts";
 import type { CapturedCardContent } from "./capture.ts";
 import { type DeskPlaneView, markerCellToDeskMm, rawPixelToDeskMm } from "./desk.ts";
-import { CARD_BUTTONS } from "./layout.ts";
+import { CARD_BUTTONS, hitTestCardButton, pixelToMarkerCell } from "./layout.ts";
 
 /** Required steady dwell duration (ms) after stabilization to commit a stop. */
 export const VERSION_DWELL_MS = 1000;
@@ -36,6 +36,10 @@ const VERSION_TRACE_BAND_MM = 24;
 const VERSION_STEP_MM = 22.5;
 /** Radial hysteresis (mm) across ring boundaries to prevent flicker. */
 const VERSION_HYSTERESIS_MM = 3.0;
+/** Max frame-to-frame jump (mm) allowed if MediaPipe momentarily flips handedness on the same trackId. */
+const VERSION_SAME_TRACK_FLIP_MAX_MM = 35;
+/** Max continuity jump (mm) used only when triggerHand was Unknown at activation. */
+const VERSION_UNKNOWN_HAND_CONTINUITY_MM = 65;
 
 const LAYERS_BTN = CARD_BUTTONS.find((b) => b.id === "delete")!;
 const LAYERS_BTN_CX = LAYERS_BTN.x + LAYERS_BTN.w * 0.5;
@@ -237,6 +241,12 @@ function resolveStopIndex(distMm: number, layout: VersionRingLayout, currentStop
 export type VersionSession = {
   markerId: number;
   startedAtMs: number;
+  /** Handedness of the finger that triggered the Layers menu — only this finger may select layers. */
+  triggerHand: Handedness;
+  /** Persistent tracker ID of the triggering finger (from HandOneEuroFilter when active). */
+  triggerTrackId: number | null;
+  /** Last known desk mm position of the triggering finger for continuity. */
+  lastTrackedFingerMm: [number, number] | null;
   /** Committed version index before opening the Layers radial menu. */
   initialActiveIndex: number;
   /** Version index currently rendered directly on the card (updates once finger stabilizes on a stop). */
@@ -277,14 +287,54 @@ export function createVersionSession(
   activeIndex: number,
   totalCount: number,
   initialTraceIndex: number | null,
+  triggerHand: Handedness,
   nowMs: number,
   view: DeskPlaneView,
+  cam: ResolvedCamera,
   markerH: ArrayLike<number>,
+  Hinv: ArrayLike<number> | undefined,
+  hands: readonly HandDetection[],
 ): VersionSession {
   const clampedActive = Math.max(0, Math.min(Math.max(0, totalCount - 1), activeIndex));
+  const buttonCenterMm = markerCellToDeskMm(view, markerH, LAYERS_BTN_CX, LAYERS_BTN_CY);
+
+  // Lock onto the exact triggering finger currently on the Layers button.
+  let matchedHand: HandDetection | null = null;
+  let matchedMm: [number, number] | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (const hand of hands) {
+    const mm = rawPixelToDeskMm(view, cam, hand.indexTip.x, hand.indexTip.y);
+    if (!mm) continue;
+    let onButton = false;
+    if (Hinv) {
+      const cell = pixelToMarkerCell(cam, Hinv, hand.indexTip.x, hand.indexTip.y);
+      if (cell && hitTestCardButton(cell[0], cell[1])?.id === "delete") {
+        onButton = true;
+      }
+    }
+    const distMm = buttonCenterMm ? Math.hypot(mm[0] - buttonCenterMm[0], mm[1] - buttonCenterMm[1]) : 0;
+    const handPenalty =
+      triggerHand !== "Unknown" && hand.handedness !== "Unknown" && hand.handedness !== triggerHand ? 1000 : 0;
+    const buttonPenalty = onButton ? 0 : 200;
+    const score = handPenalty + buttonPenalty + distMm;
+    if (score < bestScore) {
+      bestScore = score;
+      matchedHand = hand;
+      matchedMm = mm;
+    }
+  }
+
+  const resolvedHand: Handedness =
+    triggerHand !== "Unknown"
+      ? triggerHand
+      : (matchedHand?.handedness ?? "Unknown");
+
   return {
     markerId,
     startedAtMs: nowMs,
+    triggerHand: resolvedHand,
+    triggerTrackId: matchedHand?.trackId ?? null,
+    lastTrackedFingerMm: matchedMm ?? buttonCenterMm,
     initialActiveIndex: clampedActive,
     // Start inside the no-op zone: keep the card showing its current version with zero jump.
     previewIndex: clampedActive,
@@ -296,10 +346,102 @@ export function createVersionSession(
     isStable: false,
     lastFingerSeenMs: nowMs,
     dwellProgress: 0,
-    buttonCenterMm: markerCellToDeskMm(view, markerH, LAYERS_BTN_CX, LAYERS_BTN_CY),
-    fingerMm: null,
-    distanceMm: null,
+    buttonCenterMm,
+    fingerMm: matchedMm,
+    distanceMm:
+      matchedMm && buttonCenterMm
+        ? Math.hypot(matchedMm[0] - buttonCenterMm[0], matchedMm[1] - buttonCenterMm[1])
+        : null,
   };
+}
+
+/**
+ * Resolve ONLY the finger that triggered the Layers menu — completely ignoring any other hand.
+ */
+function resolveTriggerFingerMm(
+  session: VersionSession,
+  hands: readonly HandDetection[],
+  view: DeskPlaneView,
+  cam: ResolvedCamera,
+): [number, number] | null {
+  type ProjectedHand = { hand: HandDetection; mm: [number, number] };
+  const projected: ProjectedHand[] = [];
+  for (const hand of hands) {
+    const mm = rawPixelToDeskMm(view, cam, hand.indexTip.x, hand.indexTip.y);
+    if (mm) projected.push({ hand, mm });
+  }
+  if (projected.length === 0) return null;
+
+  const refMm = session.lastTrackedFingerMm ?? session.buttonCenterMm;
+  const hasSameHandedness =
+    session.triggerHand !== "Unknown" && projected.some((p) => p.hand.handedness === session.triggerHand);
+
+  // 1. Exact persistent trackId match for the triggering finger.
+  if (session.triggerTrackId !== null) {
+    const byTrack = projected.find((p) => p.hand.trackId === session.triggerTrackId);
+    if (byTrack) {
+      const sameOrUnknown =
+        session.triggerHand === "Unknown" ||
+        byTrack.hand.handedness === "Unknown" ||
+        byTrack.hand.handedness === session.triggerHand;
+      if (sameOrUnknown) {
+        if (session.triggerHand === "Unknown" && byTrack.hand.handedness !== "Unknown") {
+          session.triggerHand = byTrack.hand.handedness;
+        }
+        return byTrack.mm;
+      }
+      // Tolerate a brief 1-frame MediaPipe handedness flicker ONLY when no other hand has
+      // `triggerHand` and the tracked finger moved continuously within a tight step radius.
+      if (
+        !hasSameHandedness &&
+        refMm &&
+        Math.hypot(byTrack.mm[0] - refMm[0], byTrack.mm[1] - refMm[1]) <= VERSION_SAME_TRACK_FLIP_MAX_MM
+      ) {
+        return byTrack.mm;
+      }
+    }
+  }
+
+  // 2. Strict handedness match: ONLY the triggering hand ("Left" or "Right") can select layers.
+  if (session.triggerHand !== "Unknown") {
+    let best: ProjectedHand | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const p of projected) {
+      if (p.hand.handedness !== session.triggerHand) continue;
+      const d = refMm ? Math.hypot(p.mm[0] - refMm[0], p.mm[1] - refMm[1]) : 0;
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    if (best) {
+      session.triggerTrackId = best.hand.trackId ?? null;
+      return best.mm;
+    }
+    return null;
+  }
+
+  // 3. Fallback only if triggerHand was Unknown at activation: require tight spatial continuity.
+  if (refMm) {
+    let best: ProjectedHand | null = null;
+    let bestDist = VERSION_UNKNOWN_HAND_CONTINUITY_MM;
+    for (const p of projected) {
+      const d = Math.hypot(p.mm[0] - refMm[0], p.mm[1] - refMm[1]);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    if (best) {
+      if (best.hand.handedness !== "Unknown") {
+        session.triggerHand = best.hand.handedness;
+      }
+      session.triggerTrackId = best.hand.trackId ?? null;
+      return best.mm;
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -343,20 +485,12 @@ export function updateVersionSession(
   const hasTrace = session.traceTargetIndex !== null;
   const layout = buildVersionRingLayout(totalCount, hasTrace);
 
-  // Pick the visible hand whose index tip is nearest to the Layers button center.
-  let bestTipMm: [number, number] | null = null;
-  let bestDistMm = Number.POSITIVE_INFINITY;
-  if (session.buttonCenterMm) {
-    for (const hand of hands) {
-      const mm = rawPixelToDeskMm(view, cam, hand.indexTip.x, hand.indexTip.y);
-      if (!mm) continue;
-      const d = Math.hypot(mm[0] - session.buttonCenterMm[0], mm[1] - session.buttonCenterMm[1]);
-      if (d < bestDistMm) {
-        bestDistMm = d;
-        bestTipMm = mm;
-      }
-    }
-  }
+  // Track ONLY the triggering finger — ignore all other hands/fingers completely.
+  const bestTipMm = session.buttonCenterMm ? resolveTriggerFingerMm(session, hands, view, cam) : null;
+  const bestDistMm =
+    bestTipMm && session.buttonCenterMm
+      ? Math.hypot(bestTipMm[0] - session.buttonCenterMm[0], bestTipMm[1] - session.buttonCenterMm[1])
+      : Number.POSITIVE_INFINITY;
 
   if (!bestTipMm || !Number.isFinite(bestDistMm)) {
     session.fingerMm = null;
@@ -370,6 +504,7 @@ export function updateVersionSession(
   }
 
   session.lastFingerSeenMs = nowMs;
+  session.lastTrackedFingerMm = bestTipMm;
   session.fingerMm = bestTipMm;
   session.distanceMm = bestDistMm;
 

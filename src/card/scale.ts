@@ -10,7 +10,11 @@
 import type { HandDetection } from "../cv/hand.ts";
 import type { ResolvedCamera } from "../cv/tracker.ts";
 import { type DeskPlaneView, markerCellToDeskMm, rawPixelToDeskMm } from "./desk.ts";
-import { CARD_BUTTONS, hitTestCardButton, pixelToMarkerCell } from "./layout.ts";
+import {
+  CARD_BUTTONS,
+  CARD_HOLD_EXIT_RADIUS_CELLS,
+  pixelToMarkerCell,
+} from "./layout.ts";
 
 export const SCALE_MIN = 0.25;
 /** Top-down desk distance (mm) from Scale button center corresponding to 1.00x scale. */
@@ -96,7 +100,6 @@ export function updateScaleSession(
   markerH: ArrayLike<number> | undefined,
   Hinv: ArrayLike<number> | undefined,
   hands: readonly HandDetection[],
-  stillOnScale: boolean,
   resetMs = SCALE_RESET_MS,
   refDistMm = SCALE_REF_DIST_MM,
 ): ScaleStepOutcome {
@@ -104,35 +107,34 @@ export function updateScaleSession(
     session.lastCardSeenMs = nowMs;
     session.buttonCenterMm = markerCellToDeskMm(view, markerH, SCALE_BTN_CX, SCALE_BTN_CY);
   }
-  if (stillOnScale) {
-    session.lastHoveredMs = nowMs;
-  }
 
-  // Disambiguate the holding index finger (strictly on the Scale button) from any other hand's index finger.
+  // Disambiguate the holding index finger using the expanded 4x button radius (5.2 cells)
+  // around the Scale button center so small slips don't accidentally stop scaling, while
+  // departing beyond 4x radius immediately freezes and confirms the scale.
   let holdingIdx = -1;
-  let bestHoldDist2 = Number.POSITIVE_INFINITY;
+  let bestHoldDist = CARD_HOLD_EXIT_RADIUS_CELLS;
   if (Hinv) {
     for (let i = 0; i < hands.length; i++) {
       const tip = hands[i].indexTip;
       const cell = pixelToMarkerCell(cam, Hinv, tip.x, tip.y);
       if (!cell) continue;
-      const hit = hitTestCardButton(cell[0], cell[1]);
-      if (hit?.id === "scale") {
-        const dx = cell[0] - SCALE_BTN_CX;
-        const dy = cell[1] - SCALE_BTN_CY;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < bestHoldDist2) {
-          bestHoldDist2 = d2;
-          holdingIdx = i;
-        }
+      const d = Math.hypot(cell[0] - SCALE_BTN_CX, cell[1] - SCALE_BTN_CY);
+      if (d <= bestHoldDist) {
+        bestHoldDist = d;
+        holdingIdx = i;
       }
     }
   }
 
-  // Only update scale while the holding finger is actively on the Scale button;
-  // the instant the finger leaves the button, freeze `currentScale` so lifting/pulling away never corrupts it.
+  const stillOnScale = holdingIdx !== -1;
+  if (stillOnScale) {
+    session.lastHoveredMs = nowMs;
+  }
+
+  // Only update scale while the holding finger stays within the 4x hold radius;
+  // the instant it departs beyond 4x radius, freeze `currentScale` so lifting/pulling away never corrupts it.
   let otherTipMm: [number, number] | null = null;
-  if (stillOnScale && holdingIdx !== -1 && session.buttonCenterMm && hands.length >= 2) {
+  if (stillOnScale && session.buttonCenterMm && hands.length >= 2) {
     for (let i = 0; i < hands.length; i++) {
       if (i === holdingIdx) continue;
       const mm = rawPixelToDeskMm(view, cam, hands[i].indexTip.x, hands[i].indexTip.y);
@@ -144,7 +146,7 @@ export function updateScaleSession(
   }
 
   let justReset = false;
-  if (stillOnScale && holdingIdx !== -1 && otherTipMm && session.buttonCenterMm) {
+  if (stillOnScale && otherTipMm && session.buttonCenterMm) {
     const distMm = Math.hypot(otherTipMm[0] - session.buttonCenterMm[0], otherTipMm[1] - session.buttonCenterMm[1]);
     const target = distanceMmToScale(distMm, refDistMm);
     session.hadOtherFinger = true;
@@ -169,10 +171,7 @@ export function updateScaleSession(
     }
   }
 
-  // Confirm scaling cleanly as soon as the holding hand leaves the Scale button:
-  // - If hands are visible (or marker is visible) and not on Scale beyond SCALE_RELEASE_GRACE_MS -> confirm.
-  // - If all hands disappeared from the camera beyond SCALE_HAND_LOST_GRACE_MS -> confirm even if marker flickered.
-  // - If the card itself is lost beyond SCALE_CARD_LOST_MS -> confirm.
+  // Confirm scaling cleanly as soon as the holding hand departs past 4x button radius:
   const offButtonMs = nowMs - session.lastHoveredMs;
   const released =
     (!stillOnScale &&

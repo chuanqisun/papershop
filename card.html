@@ -248,8 +248,9 @@
         gap: 6px;
       }
       #geminiKey,
-      #elevenLabsKey {
-        width: 145px;
+      #elevenLabsKey,
+      #falKey {
+        width: 132px;
         font-family: ui-monospace, monospace;
       }
       #apiKeyStatus {
@@ -283,7 +284,7 @@
       }
       .filter-row {
         display: grid;
-        grid-template-columns: 76px 1fr 48px;
+        grid-template-columns: 68px 1fr 58px;
         align-items: center;
         gap: 6px;
       }
@@ -291,9 +292,12 @@
         width: 100%;
         margin: 0;
       }
-      .filter-val {
+      .filter-row input[type="number"].filter-val {
+        width: 100%;
+        min-width: 0;
+        padding: 2px 3px;
+        font: 600 11px/1.2 ui-monospace, monospace;
         text-align: right;
-        font-weight: 700;
       }
       .filter-head-actions {
         display: inline-flex;
@@ -361,6 +365,22 @@
           data-form-type="other"
           readonly
         />
+        <label for="falKey">Fal.ai</label>
+        <input
+          id="falKey"
+          name="fal_api_key_no_autofill"
+          type="password"
+          placeholder="Fal.ai API key"
+          autocomplete="new-password"
+          spellcheck="false"
+          autocapitalize="off"
+          autocorrect="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          readonly
+        />
         <button id="saveApiKeys" type="button">Save Keys</button>
         <span id="apiKeyStatus"></span>
       </span>
@@ -391,21 +411,21 @@
             </span>
           </div>
           <div class="filter-controls">
-            <label class="filter-row" title="Minimum cutoff frequency (Hz) when stationary. Lower = smoother.">
-              <span>minCutoff</span>
-              <input id="filterMinCutoff" type="range" min="0.1" max="10" step="0.1" value="1.0" />
-              <span id="filterMinCutoffVal" class="filter-val">1.0</span>
-            </label>
-            <label class="filter-row" title="Speed coefficient. Higher = less lag during fast movement.">
-              <span>beta</span>
-              <input id="filterBeta" type="range" min="0" max="0.2" step="0.001" value="0.010" />
-              <span id="filterBetaVal" class="filter-val">0.010</span>
-            </label>
-            <label class="filter-row" title="Derivative cutoff frequency (Hz).">
-              <span>dCutoff</span>
-              <input id="filterDCutoff" type="range" min="0.1" max="10" step="0.1" value="1.0" />
-              <span id="filterDCutoffVal" class="filter-val">1.0</span>
-            </label>
+            <div class="filter-row" title="Minimum cutoff frequency (Hz) when stationary (0 = frozen at rest). Lower = smoother.">
+              <label for="filterMinCutoff">minCutoff</label>
+              <input id="filterMinCutoff" type="range" min="0" max="30" step="0.05" value="3" />
+              <input id="filterMinCutoffVal" class="filter-val" type="number" min="0" step="any" value="3" aria-label="minCutoff value" />
+            </div>
+            <div class="filter-row" title="Speed coefficient (0 = constant cutoff). Higher = less lag during fast movement.">
+              <label for="filterBeta">beta</label>
+              <input id="filterBeta" type="range" min="0" max="1" step="0.001" value="0.1" />
+              <input id="filterBetaVal" class="filter-val" type="number" min="0" step="any" value="0.1" aria-label="beta value" />
+            </div>
+            <div class="filter-row" title="Derivative cutoff frequency (Hz) (0 = freeze derivative).">
+              <label for="filterDCutoff">dCutoff</label>
+              <input id="filterDCutoff" type="range" min="0" max="30" step="0.05" value="1" />
+              <input id="filterDCutoffVal" class="filter-val" type="number" min="0" step="any" value="1" aria-label="dCutoff value" />
+            </div>
           </div>
         </aside>
         <aside class="panel">

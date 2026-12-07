@@ -295,6 +295,7 @@
     (local $cx f64) (local $cy f64) (local $dx f64) (local $dy f64) (local $u0 f64) (local $u1 f64) (local $um f64) (local $o f64) (local $px f64) (local $py f64)
     (local $A f64) (local $B f64) (local $d f64) (local $ref f64) (local $t f32)
     (local.set $m (call $frag_i (local.get $f) (i32.const 68)))
+    (if (i32.le_s (local.get $m) (i32.const 0)) (then (return (i32.const 0))))
     (local.set $L (call $frag_n (local.get $f) (i32.sub (local.get $m) (i32.const 1))))
     (if (i32.or (i32.lt_s (local.get $L) (i32.const 3)) (i32.gt_s (local.get $L) (i32.const 120))) (then (return (i32.const 0))))
     (call $set_ruler (local.get $f))
@@ -353,6 +354,7 @@
     (local $best i32) (local $bestE i32) (local $pos i32) (local $bestD i32) (local $bestO i32) (local $second i32) (local $bestAgree i32) (local $bestKnown i32) (local $ci i32) (local $t f32)
     (i32.store offset={{FRAGS_LOCK}} (i32.mul (local.get $f) (i32.const {{FRAG_SIZE}})) (i32.const 0))
     (local.set $m (call $frag_i (local.get $f) (i32.const 68)))
+    (if (i32.le_s (local.get $m) (i32.const 0)) (then (return)))
     (local.set $L (call $frag_n (local.get $f) (i32.sub (local.get $m) (i32.const 1))))
     (if (i32.or (i32.lt_s (local.get $L) (i32.const 8)) (i32.gt_s (local.get $L) (i32.const 120))) (then (return)))
     (if (i32.eqz (call $sample_frag_bits (local.get $f))) (then (return)))
@@ -451,6 +453,7 @@
   (func $sync_pairs
     (local $a i32) (local $b i32) (local $nf i32) (local $q i32) (local $dst i32) (local $la i32) (local $lb i32)
     (local.set $nf (global.get $nFrag))
+    (if (i32.lt_s (local.get $nf) (i32.const 2)) (then (return)))
     (local.set $a (i32.const 0))
     (loop $f0
       (call $sync_lock_one (local.get $a))
@@ -650,6 +653,7 @@
     (local $ccx f64) (local $ccy f64) (local $f1x f64) (local $f1y f64) (local $f2x f64) (local $f2y f64) (local $dst i32)
     (global.set $nHyp (i32.const 0))
     (local.set $nf (global.get $nFrag))
+    (if (i32.lt_s (local.get $nf) (i32.const 2)) (then (return (i32.const 0))))
     (call $sync_pairs)
     (call $sync_opposite_pairs)
     (local.set $a (i32.const 0))
@@ -764,7 +768,7 @@
         (local.set $b (i32.add (local.get $b) (i32.const 1)))
         (br_if $lb (i32.lt_s (local.get $b) (local.get $nf))))
       (local.set $a (i32.add (local.get $a) (i32.const 1)))
-      (br_if $la (i32.lt_s (local.get $a) (local.get $nf))))
+      (br_if $la (i32.lt_s (local.get $a) (i32.sub (local.get $nf) (i32.const 1)))))
     (global.get $nHyp))
 
   ;; ---------------------------------------------------------------------------

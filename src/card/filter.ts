@@ -24,9 +24,9 @@ export type OneEuroParams = {
 
 export const DEFAULT_ONE_EURO_PARAMS: Readonly<OneEuroParams> = {
   enabled: true,
-  minCutoff: 1.0,
-  beta: 0.01,
-  dCutoff: 1.0,
+  minCutoff: 3,
+  beta: 0.1,
+  dCutoff: 1,
 };
 
 /** Canonical coordinate scale (1000 units = frame width/height) so textbook beta (~0.007-0.02) is resolution-independent. */
@@ -37,8 +37,9 @@ const TRACK_EXPIRE_MS = 280;
 const MAX_ASSOC_DIST_NORM = 0.25;
 
 function smoothingAlpha(cutoffHz: number, dtSec: number): number {
-  const fc = Math.max(1e-4, cutoffHz);
-  const tau = 1 / (2 * Math.PI * fc);
+  if (!(cutoffHz > 0)) return 0;
+  if (!Number.isFinite(cutoffHz)) return 1;
+  const tau = 1 / (2 * Math.PI * cutoffHz);
   return 1 / (1 + tau / dtSec);
 }
 
@@ -66,7 +67,7 @@ export class OneEuroFilter1D {
     const ad = smoothingAlpha(dCutoff, dt);
     const edx = ad * dx + (1 - ad) * this.dxPrev;
 
-    const cutoff = Math.max(1e-4, minCutoff + Math.max(0, beta) * Math.abs(edx));
+    const cutoff = Math.max(0, minCutoff) + Math.max(0, beta) * Math.abs(edx);
     const a = smoothingAlpha(cutoff, dt);
     const xHat = a * x + (1 - a) * this.xPrev;
 
@@ -205,6 +206,7 @@ export class HandOneEuroFilter {
       filteredHands.push({
         handedness: hand.handedness,
         score: hand.score,
+        trackId: track.id,
         normalized: nextNorm,
         pixels: nextPixels,
         indexTip: nextPixels[HAND_LANDMARK.INDEX_FINGER_TIP],

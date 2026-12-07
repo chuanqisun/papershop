@@ -19,6 +19,11 @@ export const CARD_GRID = {
   BUTTON_SIZE: 2.6,
 } as const;
 
+/** Half-width ("radius") of a square card button in marker-cell units (1.30 cells). */
+export const CARD_BUTTON_RADIUS_CELLS = CARD_GRID.BUTTON_SIZE * 0.5;
+/** Expanded hold-retention radius (4x button radius = 5.20 cells) used to prevent accidental exits in hold modes. */
+export const CARD_HOLD_EXIT_RADIUS_CELLS = CARD_BUTTON_RADIUS_CELLS * 4;
+
 export type CardButtonId = "scan" | "stamp" | "scale" | "render" | "delete";
 
 export type CardButtonDef = {
@@ -189,4 +194,16 @@ export function hitTestCardButton(mx: number, my: number): CardButtonDef | null 
     }
   }
   return null;
+}
+
+/** Check whether marker-cell coordinate (mx, my) lies within `radiusCells` of `btn`'s center. */
+export function isCellWithinButtonHoldRadius(
+  mx: number,
+  my: number,
+  btn: CardButtonDef,
+  radiusCells = CARD_HOLD_EXIT_RADIUS_CELLS,
+): boolean {
+  const cx = btn.x + btn.w * 0.5;
+  const cy = btn.y + btn.h * 0.5;
+  return Math.hypot(mx - cx, my - cy) <= radiusCells;
 }
