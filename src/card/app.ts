@@ -61,8 +61,22 @@ import {
   updateScaleSession,
 } from "./scale.ts";
 import {
+  createTraceSession,
+  getTraceDisplayAngle,
+  hitTestTraceButton,
+  TRACE_BUTTON_DWELL_MS,
+  TRACE_IMAGE_OPACITY,
+  type TraceActionId,
+  traceCellToImageMatrix,
+  type TraceLayout,
+  TraceRenderer,
+  traceScreenToCellMatrix,
+  type TraceSession,
+  updateTraceSession,
+} from "./trace.ts";
+import {
+  buildVersionRingLayout,
   CardVersionStore,
-  computeVersionHudLayout,
   createVersionSession,
   updateVersionSession,
   VERSION_DWELL_MS,
@@ -148,6 +162,7 @@ const printsEl = $("prints");
 const cardsEl = $("cards");
 const eventsEl = $("events");
 const bgCanvas = $<HTMLCanvasElement>("bgView");
+const traceCanvas = $<HTMLCanvasElement>("traceView");
 const overlayCanvas = $<HTMLCanvasElement>("overlay");
 const ctx = overlayCanvas.getContext("2d")!;
 const video = $<HTMLVideoElement>("video");
@@ -157,6 +172,7 @@ const rawCanvas = document.createElement("canvas");
 const rawCtx = rawCanvas.getContext("2d", { willReadFrequently: true })!;
 
 const topDownRenderer = new TopDownVideoRenderer(bgCanvas);
+const traceRenderer = new TraceRenderer(traceCanvas);
 const deskPlane = new DeskPlaneEstimator(0.08);
 
 let tracker: MarkerTracker | undefined;
@@ -197,6 +213,7 @@ type VoiceRenderSession = {
 
 const cardInkLayers = new Map<number, CardInkLayer>();
 const printBursts = new Map<number, InkBurstAccumulator>();
+const lastMarkerHById = new Map<number, Float64Array>();
 const cardVersions = new CardVersionStore();
 const scaleByCard = new Map<number, number>();
 const renderingCardIds = new Set<number>();
@@ -208,6 +225,8 @@ let captureSession: CaptureSession | null = null;
 let scaleSession: ScaleSession | null = null;
 let voiceRenderSession: VoiceRenderSession | null = null;
 let versionSession: VersionSession | null = null;
+let traceSession: TraceSession | null = null;
+let lastTraceLayout: TraceLayout | null = null;
 let nextPrintId = 1;
 
 // Live-preview z-order: the card most recently having a finger inside its marker frame renders on top.
@@ -227,6 +246,86 @@ const SECONDARY_FINGERTIP_LANDMARKS = [
 function isCellInMarkerFrame(mx: number, my: number): boolean {
   return mx >= 0 && mx <= CARD_GRID.W && my >= 0 && my <= CARD_GRID.H;
 }
+
+function enterTraceMode(markerId: number, versionIndex: number, markerH: ArrayLike<number>, nowMs: number): void {
+  const history = cardVersions.getHistory(markerId);
+  const entry = history.versions[versionIndex];
+  if (!entry?.content) return;
+
+  captureSession = null;
+  scaleSession = null;
+  versionSession = null;
+  if (traceSession) exitTraceMode("reject", performance.now());
+  cancelVoiceRenderSession();
+  hover.reset();
+
+  const cellMm = +cellSel.value || 3.76;
+  const cardScale = getCardScale(markerId);
+  traceSession = createTraceSession(
+    markerId,
+    entry.index,
+    entry.label,
+    entry.content,
+    cardScale,
+    cellMm,
+    markerH,
+    nowMs,
+  );
+  lastTraceLayout = null;
+  traceRenderer.setReferenceCanvas(entry.content.canvas, Boolean(entry.content.pixelated));
+  document.body.classList.add("trace-mode");
+  appendEventLog(
+    { markerId, button: "delete", hand: "Unknown", timestampMs: nowMs },
+    `TRACE v${entry.index} ${entry.label}`,
+  );
+}
+
+function exitTraceMode(action: TraceActionId, nowMs: number): void {
+  if (!traceSession) return;
+  const session = traceSession;
+
+  if (action === "confirm") {
+    // History keeps only 1 live physical SKETCH layer (index 0); confirming Trace switches the card
+    // directly to its live sketch layer at 1.00× so the freshly traced ink appears immediately.
+    cardVersions.selectVersion(session.markerId, 0);
+    scaleByCard.set(session.markerId, 1);
+    appendEventLog(
+      { markerId: session.markerId, button: "delete", hand: "Unknown", timestampMs: nowMs },
+      "TRACE → SKETCH",
+    );
+  } else {
+    appendEventLog(
+      { markerId: session.markerId, button: "delete", hand: "Unknown", timestampMs: nowMs },
+      "TRACE CANCELLED",
+    );
+  }
+
+  traceRenderer.clearPaper();
+  traceSession = null;
+  lastTraceLayout = null;
+  document.body.classList.remove("trace-mode");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  hover.reset();
+  renderCardsPanel([]);
+}
+
+overlayCanvas.addEventListener("pointerdown", (e) => {
+  if (!traceSession || !lastTraceLayout) return;
+  const rect = overlayCanvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const hit = hitTestTraceButton(lastTraceLayout, sx, sy, 6);
+  if (hit) {
+    e.preventDefault();
+    exitTraceMode(hit, performance.now());
+  }
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && traceSession) {
+    exitTraceMode("reject", performance.now());
+  }
+});
 
 function bumpCardZ(markerId: number): void {
   cardZOrder.set(markerId, nextCardZOrder++);
@@ -392,6 +491,15 @@ function bumpRenderGeneration(markerId: number): number {
 
 function getCardScale(markerId: number): number {
   return scaleByCard.get(markerId) ?? 1;
+}
+
+/** Return the content to render on a card right now (live-previewing the radial Layers selection when active). */
+function getDisplayedCardContent(markerId: number): CapturedCardContent | null {
+  if (versionSession?.markerId === markerId) {
+    const history = cardVersions.getHistory(markerId);
+    return history.versions[versionSession.previewIndex]?.content ?? null;
+  }
+  return cardVersions.getActiveContent(markerId);
 }
 
 function getCardInkLayer(markerId: number): CardInkLayer {
@@ -647,12 +755,14 @@ async function start(): Promise<void> {
     hover.reset();
     inkTracker.reset();
     cardInkLayers.clear();
+    lastMarkerHById.clear();
     cardZOrder.clear();
     cardFingerEnteredSeq.clear();
     prevFingerInCard.clear();
     captureSession = null;
     scaleSession = null;
     versionSession = null;
+    if (traceSession) exitTraceMode("reject", performance.now());
     cancelVoiceRenderSession();
     for (const acc of printBursts.values()) acc.reset();
     renderCardsPanel([]);
@@ -676,6 +786,7 @@ function stop(): void {
   captureSession = null;
   scaleSession = null;
   versionSession = null;
+  if (traceSession) exitTraceMode("reject", performance.now());
   cancelVoiceRenderSession();
   micCapturer.dispose();
   for (const ctrl of renderAbortControllers.values()) ctrl.abort();
@@ -765,7 +876,7 @@ function renderCardsPanel(visibleIds: readonly number[]): void {
             : cap
               ? `<span class="cap-badge">${versionTag}${cap.kind === "rendered" ? "PIXEL" : "SCAN"}</span>`
               : versionTag
-                ? `<span class="cap-badge" style="background:#475569">${versionTag}EMPTY</span>`
+                ? `<span class="cap-badge" style="background:#475569">${versionTag}SKETCH</span>`
                 : "";
       const scaleBadge = Math.abs(sc - 1) >= 0.015 ? `<span class="scale-badge">${sc.toFixed(2)}×</span>` : "";
       const right = st ? `<span class="ink-rgb">${st.color.r},${st.color.g},${st.color.b}</span>` : "";
@@ -792,6 +903,49 @@ async function loop(): Promise<void> {
         const handRes = handTracker.detectVideo(video, now);
         const cam = resolveCamera(cameraIntrinsics, grab.width, grab.height);
 
+        for (const marker of grab.markers) {
+          lastMarkerHById.set(marker.id, Float64Array.from(marker.H));
+        }
+
+        // Dedicated Fullscreen Camera-Lucida Tracing Mode loop (fixed 50% opacity, card-scaled size, ink above image).
+        if (traceSession) {
+          const targetId = traceSession.markerId;
+          const targetMarker = grab.markers.find((m) => m.id === targetId);
+          const stageW = Math.max(240, traceCanvas.clientWidth || window.innerWidth);
+          const stageH = Math.max(240, traceCanvas.clientHeight || window.innerHeight);
+          const dpr = window.devicePixelRatio || 1;
+          const canvasW = Math.round(stageW * dpr);
+          const canvasH = Math.round(stageH * dpr);
+
+          const outcome = updateTraceSession(
+            traceSession,
+            stageW,
+            stageH,
+            now,
+            cam,
+            targetMarker?.H,
+            handRes.hands,
+            TRACE_BUTTON_DWELL_MS,
+          );
+          lastTraceLayout = outcome.layout;
+
+          // Warp raw video into paper space and composite reference at fixed 50% opacity + card's prior Scale.
+          traceRenderer.warp(video, grab.width, grab.height, traceSession.lastGoodH, cam);
+          const displayAngle = getTraceDisplayAngle(traceSession);
+          const screenToCell = traceScreenToCellMatrix(outcome.layout, displayAngle, dpr);
+          const cellToImage = traceCellToImageMatrix(
+            traceSession.content,
+            traceSession.cardScale,
+            traceSession.cellMm,
+          );
+          traceRenderer.composite(canvasW, canvasH, screenToCell, cellToImage, TRACE_IMAGE_OPACITY);
+
+          drawTraceOverlay(traceSession, outcome.layout, dpr);
+
+          if (outcome.action) {
+            exitTraceMode(outcome.action, now);
+          }
+        } else {
         // Lock perspective correction while a Capture scan is active; otherwise track desk plane normally.
         let view: DeskPlaneView;
         if (captureSession) {
@@ -828,10 +982,8 @@ async function loop(): Promise<void> {
             if (!cell) continue;
             const hit = hitTestCardButton(cell[0], cell[1]);
             if (hit) {
-              // While the single-handed version HUD is open, suppress stray hovers on other buttons.
-              if (versionSession && (marker.id !== versionSession.markerId || hit.id !== "delete")) {
-                continue;
-              }
+              // While radial Layers selection is active, suppress stray button dwells so the finger can move freely.
+              if (versionSession) continue;
               samples.push({ markerId: marker.id, button: hit.id, hand: hand.handedness });
             }
           }
@@ -875,7 +1027,7 @@ async function loop(): Promise<void> {
 
           const inkState = inkTracker.get(marker.id);
           const isCapturingPrint = capturingPrintIds.has(marker.id);
-          const hasCaptured = Boolean(cardVersions.getActiveContent(marker.id));
+          const hasCaptured = Boolean(getDisplayedCardContent(marker.id));
           if (inkState && !hasCaptured && (showInkCb.checked || isCapturingPrint)) {
             const layer = getCardInkLayer(marker.id);
             const res = inkExtractor.extractFromCanvas(
@@ -1143,13 +1295,18 @@ async function loop(): Promise<void> {
             cardEventHandlers.render(ev);
           } else if (ev.button === "delete") {
             const marker = markerById.get(ev.markerId);
-            if (versionSession && versionSession.markerId === ev.markerId) {
-              versionSession = null;
-              renderCardsPanel(grab.markers.map((m) => m.id));
-              appendEventLog(ev, "CLOSED");
-            } else if (marker && !captureSession && !scaleSession && !voiceRenderSession && !versionSession) {
+            if (marker && !captureSession && !scaleSession && !voiceRenderSession && !versionSession) {
               const history = cardVersions.getHistory(ev.markerId);
-              versionSession = createVersionSession(ev.markerId, history.activeIndex, now, view, marker.H);
+              const traceable = cardVersions.getTraceableEntry(ev.markerId);
+              versionSession = createVersionSession(
+                ev.markerId,
+                history.activeIndex,
+                history.versions.length,
+                traceable ? traceable.index : null,
+                now,
+                view,
+                marker.H,
+              );
               bumpCardZ(ev.markerId);
               renderCardsPanel(grab.markers.map((m) => m.id));
               appendEventLog(ev, `OPEN (${history.versions.length}v)`);
@@ -1315,36 +1472,52 @@ async function loop(): Promise<void> {
           }
         }
 
-        // 7. Advance active single-handed Version Selector HUD: user dwells 1000 ms on any version tile to select.
+        // 7. Advance stabilized radial Layers selector:
+        //    Stop 0 = No-op / Close (when returning after leaving), Stop 1 = Trace, Stop 2+ = Versions (newest -> v0 EMPTY).
         if (versionSession) {
           const vid = versionSession.markerId;
           const vMarker = markerById.get(vid);
-          const stillOnBtn = samples.some((s) => s.markerId === vid && s.button === "delete");
           const history = cardVersions.getHistory(vid);
           const outcome = updateVersionSession(
             versionSession,
-            history.versions.length,
+            history.versions,
             now,
             view,
             cam,
             vMarker?.H,
-            hInvMap.get(vid),
             handRes.hands,
-            stillOnBtn,
             VERSION_DWELL_MS,
           );
           if (outcome.committed) {
-            const selected = cardVersions.selectVersion(vid, outcome.selectedIndex);
-            appendEventLog(
-              { markerId: vid, button: "delete", hand: "Unknown", timestampMs: now },
-              `v${selected.index}/${history.versions.length - 1} ${selected.label}`,
-            );
-            versionSession = null;
-            renderCardsPanel(grab.markers.map((m) => m.id));
+            if (outcome.action === "close") {
+              appendEventLog(
+                { markerId: vid, button: "delete", hand: "Unknown", timestampMs: now },
+                "CLOSED (NO CHANGE)",
+              );
+              versionSession = null;
+              renderCardsPanel(grab.markers.map((m) => m.id));
+            } else if (outcome.action === "trace") {
+              const targetH = vMarker?.H ?? lastMarkerHById.get(vid);
+              if (targetH) {
+                enterTraceMode(vid, outcome.selectedIndex, targetH, now);
+              } else {
+                versionSession = null;
+              }
+            } else if (outcome.action === "select") {
+              const selected = cardVersions.selectVersion(vid, outcome.selectedIndex);
+              appendEventLog(
+                { markerId: vid, button: "delete", hand: "Unknown", timestampMs: now },
+                `v${selected.index}/${history.versions.length - 1} ${selected.label}`,
+              );
+              versionSession = null;
+              renderCardsPanel(grab.markers.map((m) => m.id));
+            }
           }
         }
 
-        drawTopDownOverlay(grab, handRes, cam, view, active, now);
+        if (!traceSession) {
+          drawTopDownOverlay(grab, handRes, cam, view, active, now);
+        }
 
         win.frames++;
         win.markerMs += grab.processMs;
@@ -1367,11 +1540,21 @@ async function loop(): Promise<void> {
           const activeVersionSummary = versionSession
             ? (() => {
                 const h = cardVersions.getHistory(versionSession.markerId);
-                if (versionSession.hoveredIndex !== null) {
-                  const hov = h.versions[versionSession.hoveredIndex] ?? h.versions[0];
-                  return `VERSION MENU (card #${versionSession.markerId}) · holding v${hov.index} ${hov.label} (${Math.round(versionSession.dwellProgress * 100)}%)`;
+                const layout = buildVersionRingLayout(h.versions.length, versionSession.traceTargetIndex !== null);
+                const stop = layout.stops[versionSession.currentStopIdx] ?? layout.stops[0];
+                const stateTxt = !versionSession.isStable
+                  ? "hold still"
+                  : `${Math.round(versionSession.dwellProgress * 100)}%`;
+                if (stop.kind === "noop") {
+                  return versionSession.hasLeftNoOp
+                    ? `LAYERS (card #${versionSession.markerId}) · ✕ CLOSE (${stateTxt})`
+                    : `LAYERS (card #${versionSession.markerId}) · slide outward for TRACE or versions`;
                 }
-                return `VERSION MENU (card #${versionSession.markerId}) · dwell 1.0s on a version tile to select`;
+                if (stop.kind === "trace") {
+                  return `LAYERS (card #${versionSession.markerId}) · ◎ TRACE v${versionSession.traceTargetIndex} (${stateTxt})`;
+                }
+                const entry = h.versions[stop.versionIndex] ?? h.versions[0];
+                return `LAYERS (card #${versionSession.markerId}) · v${entry.index}/${h.versions.length - 1} ${entry.label} (${stateTxt})`;
               })()
             : null;
           planeStatusEl.textContent = captureSession
@@ -1393,6 +1576,7 @@ async function loop(): Promise<void> {
             `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
             `marker ${win.markerAvg.toFixed(1)} ms | hand ${win.handAvg.toFixed(1)} ms (${handTracker.delegate}) | ` +
             `ink ${win.inkAvg.toFixed(1)} ms | cards ${grab.markers.length} | prints ${printedInstances.length} | hands ${handRes.hands.length}`;
+        }
         }
       }
     } finally {
@@ -1482,7 +1666,10 @@ function drawCardUiTopDown(
     const tx = Math.min(c0[0], c1[0], c2[0], c3[0]);
     const ty = Math.min(c0[1], c1[1], c2[1], c3[1]) - 18;
     const history = cardVersions.peekHistory(marker.id);
-    const activeEntry = cardVersions.getActiveEntry(marker.id);
+    const activeEntry =
+      versionSession?.markerId === marker.id && history
+        ? (history.versions[versionSession.previewIndex] ?? history.versions[0])
+        : cardVersions.getActiveEntry(marker.id);
     const cap = activeEntry.content;
     const isVoiceActive = voiceRenderSession?.markerId === marker.id;
     const isRendering = renderingCardIds.has(marker.id);
@@ -1515,7 +1702,7 @@ function drawCardUiTopDown(
     } else if (isRendering) {
       ctx.fillText("RENDER…", tx + 42, ty + 12);
     } else if (isVersionActive) {
-      ctx.fillText("VERSIONS", tx + 42, ty + 12);
+      ctx.fillText("LAYERS", tx + 42, ty + 12);
     } else if (cap) {
       ctx.fillText(cap.kind === "rendered" ? "PIXEL ART" : "SCANNED", tx + 42, ty + 12);
     } else if (ink) {
@@ -1925,204 +2112,248 @@ function drawVoiceHudOverlay(session: VoiceRenderSession, view: DeskPlaneView, n
   ctx.restore();
 }
 
-function drawVersionHudOverlay(session: VersionSession, view: DeskPlaneView): void {
+function drawTraceOverlay(session: TraceSession, layout: TraceLayout, dpr: number): void {
+  const backingW = Math.round(layout.width * dpr);
+  const backingH = Math.round(layout.height * dpr);
+  if (overlayCanvas.width !== backingW || overlayCanvas.height !== backingH) {
+    overlayCanvas.width = backingW;
+    overlayCanvas.height = backingH;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, layout.width, layout.height);
+
+  // 1. Minimal, aspect-ratio-agnostic Confirm (✓) & Reject (✕) buttons — no other options.
+  //    (Live ink and pen are already composited directly above the 50% reference image on the GPU with zero latency.)
+  const buttons = [
+    { btn: layout.rejectBtn, accent: "#f87171", fillIdle: "rgba(38, 16, 18, 0.90)", fillHover: "rgba(185, 28, 28, 0.42)" },
+    { btn: layout.confirmBtn, accent: "#34d399", fillIdle: "rgba(10, 36, 28, 0.90)", fillHover: "rgba(5, 150, 105, 0.42)" },
+  ];
+
+  ctx.save();
+  for (const { btn, accent, fillIdle, fillHover } of buttons) {
+    const isHov = session.hoveredAction === btn.id;
+    const p = isHov ? session.dwellProgress : 0;
+
+    ctx.fillStyle = isHov ? fillHover : fillIdle;
+    ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = isHov ? 2.6 : 1.8;
+    ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+
+    // Bottom dwell progress bar
+    if (isHov) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.fillRect(btn.x + 2, btn.y + btn.h - 5, btn.w - 4, 3);
+      ctx.fillStyle = accent;
+      ctx.fillRect(btn.x + 2, btn.y + btn.h - 5, (btn.w - 4) * p, 3);
+    }
+
+    // Button label + subtitle
+    ctx.font = "bold 13px ui-monospace, monospace";
+    const lw = ctx.measureText(btn.label).width;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(btn.label, btn.x + (btn.w - lw) * 0.5, btn.y + btn.h * 0.48);
+
+    const sub = isHov ? `${Math.round(p * 100)}%` : "dwell 1s";
+    ctx.font = "10.5px ui-monospace, monospace";
+    const sw = ctx.measureText(sub).width;
+    ctx.fillStyle = isHov ? accent : "rgba(255, 255, 255, 0.65)";
+    ctx.fillText(sub, btn.x + (btn.w - sw) * 0.5, btn.y + btn.h * 0.76);
+
+    // Compact radial dwell ring in upper-right corner of hovered button
+    if (isHov) {
+      const rx = btn.x + btn.w - 16;
+      const ry = btn.y + 16;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 10, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(rx, ry, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+
+  // Subtle non-interactive tracking badge (tucked unobtrusively at bottom-center)
+  const badgeText = session.tracking
+    ? `TRACE · CARD #${session.markerId} v${session.versionIndex} ${session.versionLabel}`
+    : `TRACE · CARD #${session.markerId} · POSE HELD`;
+  ctx.font = "bold 11px ui-monospace, monospace";
+  const btw = ctx.measureText(badgeText).width;
+  const bx = Math.round((layout.width - (btw + 16)) * 0.5);
+  const by = layout.height - 26;
+  ctx.fillStyle = session.tracking ? "rgba(12, 14, 18, 0.76)" : "rgba(180, 83, 9, 0.9)";
+  ctx.fillRect(bx, by, btw + 16, 18);
+  ctx.fillStyle = session.tracking ? "rgba(255, 255, 255, 0.8)" : "#fff";
+  ctx.fillText(badgeText, bx + 8, by + 13);
+
+  // 3. Fingertip cursors (always visible near Confirm/Reject or when Index Tip overlay is enabled)
+  for (const [fx, fy] of session.fingerTipsScreen) {
+    const onBtn = hitTestTraceButton(layout, fx, fy, 18) !== null;
+    if (!showHandsCb.checked && !onBtn) continue;
+    const col = session.hoveredAction === "confirm" ? "#34d399" : session.hoveredAction === "reject" ? "#f87171" : "#00e5ff";
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawVersionRadialOverlay(session: VersionSession, view: DeskPlaneView): void {
+  const centerMm = session.buttonCenterMm;
+  if (!centerMm) return;
   const history = cardVersions.getHistory(session.markerId);
   const versions = history.versions;
-  const layout = computeVersionHudLayout(view, versions.length, session.anchorCardBox);
-  const activeEntry = versions[history.activeIndex] ?? versions[0];
-  const hoveredEntry = session.hoveredIndex !== null ? (versions[session.hoveredIndex] ?? null) : null;
-  const accent = "#2dd4bf";
+  const layout = buildVersionRingLayout(versions.length, session.traceTargetIndex !== null);
+  const [bx, by] = deskMmToScreen(view, centerMm[0], centerMm[1]);
+  const curStop = layout.stops[session.currentStopIdx] ?? layout.stops[0];
+
+  const stopColor = (kind: "noop" | "trace" | "version"): string =>
+    kind === "noop" ? (session.hasLeftNoOp ? "#f87171" : "#94a3b8") : kind === "trace" ? "#38bdf8" : "#2dd4bf";
 
   ctx.save();
 
-  // 1. Subtle connector from the Versions button to the HUD menu frame
-  if (session.buttonCenterMm) {
-    const [bx, by] = deskMmToScreen(view, session.buttonCenterMm[0], session.buttonCenterMm[1]);
-    const hudAnchorX = Math.max(layout.hudX + 12, Math.min(layout.hudX + layout.hudW - 12, bx));
-    const hudAnchorY = by < layout.hudY ? layout.hudY : layout.hudY + layout.hudH;
+  // 1. Highlight the currently hovered concentric band (Stop 0 = No-op/Close, Stop 1 = Trace, Stop 2+ = Versions)
+  const activeColor = stopColor(curStop.kind);
+  const innerR = curStop.innerMm * view.pxPerMm;
+  const outerR = (Number.isFinite(curStop.outerMm) ? curStop.outerMm : layout.outermostVisualMm) * view.pxPerMm;
+  ctx.beginPath();
+  ctx.arc(bx, by, outerR, 0, Math.PI * 2, false);
+  if (innerR > 0) ctx.arc(bx, by, innerR, 0, Math.PI * 2, true);
+  ctx.fillStyle =
+    curStop.kind === "noop"
+      ? session.hasLeftNoOp
+        ? "rgba(248, 113, 113, 0.16)"
+        : "rgba(148, 163, 184, 0.12)"
+      : curStop.kind === "trace"
+        ? "rgba(56, 189, 248, 0.18)"
+        : "rgba(45, 212, 191, 0.15)";
+  ctx.fill();
+
+  // 2. Concentric boundary circles
+  for (let i = 0; i < layout.boundariesMm.length; i++) {
+    const rPx = layout.boundariesMm[i] * view.pxPerMm;
+    const isEdgeOfActive = i === session.currentStopIdx || i === session.currentStopIdx - 1;
+    ctx.beginPath();
+    ctx.arc(bx, by, rPx, 0, Math.PI * 2);
+    ctx.setLineDash(isEdgeOfActive ? [] : [4, 4]);
+    ctx.strokeStyle = isEdgeOfActive ? activeColor : "rgba(255, 255, 255, 0.28)";
+    ctx.lineWidth = isEdgeOfActive ? 1.8 : 1.1;
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // 3. Compact radial stop labels along the right side of the rings (no floating modal box)
+  ctx.font = "bold 10px ui-monospace, monospace";
+  for (let i = 0; i < layout.stops.length; i++) {
+    const st = layout.stops[i];
+    const isSel = i === session.currentStopIdx;
+    const col = stopColor(st.kind);
+    const outerVis = Number.isFinite(st.outerMm) ? st.outerMm : layout.outermostVisualMm;
+    const rMidMm = st.kind === "noop" ? 0 : (st.innerMm + outerVis) * 0.5;
+    const lx = bx + rMidMm * view.pxPerMm;
+    const ly = st.kind === "noop" ? by + 18 : by + 3;
+    const tag =
+      st.kind === "noop"
+        ? session.hasLeftNoOp
+          ? "✕"
+          : "·"
+        : st.kind === "trace"
+          ? "TRACE"
+          : st.versionIndex === 0
+            ? "SKETCH"
+            : `v${st.versionIndex}`;
+    const tw = ctx.measureText(tag).width;
+    ctx.fillStyle = isSel ? "rgba(12, 14, 18, 0.92)" : "rgba(12, 14, 18, 0.72)";
+    ctx.fillRect(lx - tw * 0.5 - 3, ly - 9, tw + 6, 13);
+    if (isSel) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(lx - tw * 0.5 - 3, ly - 9, tw + 6, 13);
+    }
+    ctx.fillStyle = isSel ? col : "rgba(255, 255, 255, 0.72)";
+    ctx.fillText(tag, lx - tw * 0.5, ly + 1);
+  }
+
+  // 4. Radial tether from Layers button center to fingertip + stabilization / 1000 ms dwell ring
+  if (session.fingerMm) {
+    const [fx, fy] = deskMmToScreen(view, session.fingerMm[0], session.fingerMm[1]);
+
     ctx.beginPath();
     ctx.moveTo(bx, by);
-    ctx.lineTo(hudAnchorX, hudAnchorY);
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = "rgba(45, 212, 191, 0.45)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // 2. HUD panel container
-  ctx.fillStyle = "rgba(12, 14, 18, 0.92)";
-  ctx.fillRect(layout.hudX, layout.hudY, layout.hudW, layout.hudH);
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.8;
-  ctx.strokeRect(layout.hudX, layout.hudY, layout.hudW, layout.hudH);
-
-  // Header line
-  ctx.font = "bold 12px ui-monospace, monospace";
-  ctx.fillStyle = accent;
-  const headerLeft = `CARD #${session.markerId} · VERSIONS (${versions.length})`;
-  ctx.fillText(headerLeft, layout.hudX + 10, layout.hudY + 17);
-
-  const headerRight = hoveredEntry
-    ? `HOLD v${hoveredEntry.index} ${Math.round(session.dwellProgress * 100)}%`
-    : "DWELL 1s TO SELECT";
-  ctx.font = "bold 11px ui-monospace, monospace";
-  const hrW = ctx.measureText(headerRight).width;
-  if (layout.hudX + 10 + ctx.measureText(headerLeft).width + 12 < layout.hudX + layout.hudW - 10 - hrW) {
-    ctx.fillStyle = hoveredEntry ? "#ccfbf1" : "rgba(255, 255, 255, 0.68)";
-    ctx.fillText(headerRight, layout.hudX + layout.hudW - 10 - hrW, layout.hudY + 17);
-  }
-
-  // 3. Version thumbnail tiles (all visible simultaneously for direct single-finger dwell)
-  for (const tile of layout.tiles) {
-    const entry = versions[tile.versionIndex];
-    if (!entry) continue;
-    const isCurrent = tile.versionIndex === history.activeIndex;
-    const isHovered = tile.versionIndex === session.hoveredIndex;
-
-    ctx.fillStyle = isHovered
-      ? "rgba(45, 212, 191, 0.24)"
-      : isCurrent
-        ? "rgba(56, 189, 248, 0.14)"
-        : "rgba(255, 255, 255, 0.05)";
-    ctx.fillRect(tile.x, tile.y, tile.w, tile.h);
-    ctx.strokeStyle = isHovered ? accent : isCurrent ? "#38bdf8" : "rgba(255, 255, 255, 0.2)";
-    ctx.lineWidth = isHovered ? 2.6 : isCurrent ? 1.8 : 1;
-    ctx.strokeRect(tile.x, tile.y, tile.w, tile.h);
-
-    const thumbX = tile.x + 5;
-    const thumbY = tile.y + 5;
-    const thumbW = tile.w - 10;
-    const thumbH = tile.h - 26;
-
-    if (!entry.content) {
-      // Initial "empty" state tile
-      ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
-      ctx.fillRect(thumbX, thumbY, thumbW, thumbH);
-      ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = isHovered ? "rgba(204, 251, 241, 0.85)" : "rgba(255, 255, 255, 0.34)";
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(thumbX + 4, thumbY + 4, thumbW - 8, thumbH - 8);
-      ctx.restore();
-
-      ctx.font = "bold 10px ui-monospace, monospace";
-      const emptyTxt = "EMPTY";
-      const ew = ctx.measureText(emptyTxt).width;
-      ctx.fillStyle = isHovered ? "#ccfbf1" : "rgba(255, 255, 255, 0.72)";
-      ctx.fillText(emptyTxt, thumbX + (thumbW - ew) * 0.5, thumbY + thumbH * 0.5 + 3);
-    } else {
-      // Light paper backdrop so both transparent pen scans and full-bleed pixel art read crisply
-      ctx.fillStyle = "#f4f4f0";
-      ctx.fillRect(thumbX, thumbY, thumbW, thumbH);
-      const cw = Math.max(1, entry.content.canvas.width);
-      const ch = Math.max(1, entry.content.canvas.height);
-      const pad = 2;
-      const availW = Math.max(1, thumbW - pad * 2);
-      const availH = Math.max(1, thumbH - pad * 2);
-      const fit = Math.min(availW / cw, availH / ch);
-      const dw = cw * fit;
-      const dh = ch * fit;
-      const dx = thumbX + pad + (availW - dw) * 0.5;
-      const dy = thumbY + pad + (availH - dh) * 0.5;
-      ctx.save();
-      ctx.imageSmoothingEnabled = !entry.content.pixelated;
-      ctx.drawImage(entry.content.canvas, dx, dy, dw, dh);
-      ctx.restore();
-    }
-
-    // Small "ACTIVE" pill badge on the card's currently active version
-    if (isCurrent) {
-      const badgeTxt = "ACTIVE";
-      ctx.font = "bold 8px ui-monospace, monospace";
-      const bw = ctx.measureText(badgeTxt).width + 6;
-      ctx.fillStyle = "rgba(14, 116, 144, 0.92)";
-      ctx.fillRect(thumbX + thumbW - bw, thumbY, bw, 12);
-      ctx.fillStyle = "#e0f2fe";
-      ctx.fillText(badgeTxt, thumbX + thumbW - bw + 3, thumbY + 9);
-    }
-
-    // Live 1000 ms dwell progress ring + bottom bar when hovering this tile
-    if (isHovered) {
-      const p = session.dwellProgress;
-      const cx = thumbX + thumbW * 0.5;
-      const cy = thumbY + thumbH * 0.5;
-      const r = Math.min(18, Math.min(thumbW, thumbH) * 0.34);
-
-      ctx.fillStyle = "rgba(10, 14, 20, 0.72)";
-      ctx.beginPath();
-      ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-
-      const pctTxt = `${Math.round(p * 100)}%`;
-      ctx.font = "bold 9px ui-monospace, monospace";
-      const pw = ctx.measureText(pctTxt).width;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(pctTxt, cx - pw * 0.5, cy + 3);
-
-      // Bottom fill bar inside tile
-      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
-      ctx.fillRect(tile.x + 2, tile.y + tile.h - 4, tile.w - 4, 3);
-      ctx.fillStyle = accent;
-      ctx.fillRect(tile.x + 2, tile.y + tile.h - 4, (tile.w - 4) * p, 3);
-    }
-
-    // Tile footer tag: "v0 EMPTY", "v1 SCAN", "v2 PIXEL"
-    ctx.font = isHovered || isCurrent ? "bold 10px ui-monospace, monospace" : "10px ui-monospace, monospace";
-    let tag = `v${entry.index} ${entry.label}`;
-    while (tag.length > 3 && ctx.measureText(tag).width > tile.w - 6) {
-      tag = tag.slice(0, -1);
-    }
-    const tagW = ctx.measureText(tag).width;
-    ctx.fillStyle = isHovered ? "#ffffff" : isCurrent ? "#bae6fd" : "rgba(255, 255, 255, 0.74)";
-    ctx.fillText(tag, tile.x + (tile.w - tagW) * 0.5, tile.y + tile.h - 7);
-  }
-
-  // 4. Footer description line
-  const focusEntry = hoveredEntry ?? activeEntry;
-  const footerText = hoveredEntry
-    ? focusEntry.prompt
-      ? `v${focusEntry.index} · "${focusEntry.prompt}" · hold 1s to select`
-      : !focusEntry.content
-        ? "v0 · Empty (initial state · live physical pen ink) · hold 1s to select"
-        : `v${focusEntry.index} · ${focusEntry.label} · ${Math.round(focusEntry.content.widthMm)}×${Math.round(focusEntry.content.heightMm)} mm · hold 1s to select`
-    : versions.length > 1
-      ? `Active: v${activeEntry.index} ${activeEntry.label} · dwell 1s on any tile (or re-hold Versions to close)`
-      : "v0 · Empty (initial state) · dwell 1s on v0 or re-hold Versions to close";
-  ctx.font = "11px ui-monospace, monospace";
-  ctx.fillStyle = hoveredEntry ? "#ccfbf1" : "rgba(255, 255, 255, 0.76)";
-  let clippedFooter = footerText;
-  const maxFooterW = layout.hudW - 20;
-  while (clippedFooter.length > 8 && ctx.measureText(clippedFooter).width > maxFooterW) {
-    clippedFooter = `${clippedFooter.slice(0, -2)}…`;
-  }
-  ctx.fillText(clippedFooter, layout.hudX + 10, layout.hudY + layout.hudH - 9);
-
-  // 5. Highlight cursor ring when fingertip is hovering inside a version tile
-  if (session.cursorScreen) {
-    const [cx, cy] = session.cursorScreen;
-    ctx.strokeStyle = "#ccfbf1";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+    ctx.lineTo(fx, fy);
+    ctx.strokeStyle = activeColor;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    ctx.fillStyle = accent;
+    ctx.fillStyle = activeColor;
     ctx.beginPath();
-    ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+    ctx.arc(bx, by, 3.5, 0, Math.PI * 2);
     ctx.fill();
+
+    // Fingertip stabilization / dwell progress ring
+    const r = 18;
+    ctx.beginPath();
+    ctx.arc(fx, fy, r, 0, Math.PI * 2);
+    if (!session.isStable) {
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.52)";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      if (session.dwellProgress > 0) {
+        ctx.beginPath();
+        ctx.arc(fx, fy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * session.dwellProgress);
+        ctx.strokeStyle = activeColor;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+    }
+
+    // Compact live tag directly above fingertip
+    let tipLabel: string;
+    if (curStop.kind === "noop") {
+      tipLabel = !session.hasLeftNoOp
+        ? "NO-OP · SLIDE OUT"
+        : session.isStable
+          ? `✕ CLOSE ${Math.round(session.dwellProgress * 100)}%`
+          : "✕ CLOSE · HOLD STILL";
+    } else if (curStop.kind === "trace") {
+      const tv = session.traceTargetIndex ?? 0;
+      tipLabel = session.isStable
+        ? `◎ TRACE v${tv} ${Math.round(session.dwellProgress * 100)}%`
+        : `◎ TRACE v${tv} · HOLD STILL`;
+    } else {
+      const entry = versions[curStop.versionIndex] ?? versions[0];
+      tipLabel = session.isStable
+        ? `v${entry.index} ${entry.label} ${Math.round(session.dwellProgress * 100)}%`
+        : `v${entry.index} ${entry.label} · HOLD STILL`;
+    }
+
+    ctx.font = "bold 11px ui-monospace, monospace";
+    const lw = ctx.measureText(tipLabel).width;
+    ctx.fillStyle = "rgba(12, 14, 18, 0.90)";
+    ctx.fillRect(fx - lw * 0.5 - 5, fy - r - 20, lw + 10, 16);
+    ctx.strokeStyle = activeColor;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(fx - lw * 0.5 - 5, fy - r - 20, lw + 10, 16);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(tipLabel, fx - lw * 0.5, fy - r - 8);
   }
 
   ctx.restore();
@@ -2150,11 +2381,11 @@ function drawTopDownOverlay(
     drawInkInstance(view, inst);
   }
 
-  // 2. Live ink or active version content moving in realtime with each detected card (respecting z-order & card scale)
+  // 2. Live ink or active/previewed layer content moving in realtime with each detected card (respecting z-order & card scale)
   for (const marker of sortedMarkers) {
     if (captureSession?.markerId === marker.id) continue;
     const cardScale = getCardScale(marker.id);
-    const captured = cardVersions.getActiveContent(marker.id);
+    const captured = getDisplayedCardContent(marker.id);
     if (captured) {
       const pose = cardCanvasDeskTransform(view, marker.H);
       if (!pose) continue;
@@ -2205,7 +2436,7 @@ function drawTopDownOverlay(
     drawVoiceHudOverlay(voiceRenderSession, view, now);
   }
   if (versionSession) {
-    drawVersionHudOverlay(versionSession, view);
+    drawVersionRadialOverlay(versionSession, view);
   }
 
   drawHandsTopDown(handRes.hands, cam, view);

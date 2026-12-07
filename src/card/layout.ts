@@ -85,7 +85,7 @@ export const CARD_BUTTONS: readonly CardButtonDef[] = [
   { id: "stamp", label: "Stamp", x: SX + S, y: SY2 - S, w: S, h: S },
   { id: "scale", label: "Scale", x: SX + 2 * S, y: SY2 - S, w: S, h: S },
   { id: "render", label: "Render", x: SX + 3 * S, y: SY2 - S, w: S, h: S },
-  { id: "delete", label: "Versions", x: SX2 - S, y: SY2 - S, w: S, h: S },
+  { id: "delete", label: "Layers", x: SX2 - S, y: SY2 - S, w: S, h: S },
 ];
 
 /** Invert a row-major 3x3 matrix. Returns null if singular. */

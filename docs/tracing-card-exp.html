@@ -1,0 +1,2785 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Tracing Mode Integration — Paper Card Studio × Camera Lucida</title>
+<style>
+  :root {
+    --bg: #e7e7e3;
+    --panel: #f7f7f4;
+    --paper: #ffffff;
+    --ink: #0f0f0f;
+    --muted: #555550;
+    --line: #cfcfc8;
+    --strong: #111111;
+    --accent: #0d9488;
+    --accent-bright: #2dd4bf;
+    --accent-soft: #e6f6f4;
+    --blue: #0284c7;
+    --amber: #d97706;
+    --purple: #7c3aed;
+    --red: #dc2626;
+    --ui: "Inter", "Helvetica Neue", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 var(--ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, .mono {
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  /* ---- Sticky Top Studio Bar ---- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(247, 247, 244, 0.95);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar-inner {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 11px 22px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font: 700 14px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .spec-pill {
+    font: 500 11px/1 var(--mono);
+    color: var(--muted);
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    letter-spacing: 0.03em;
+  }
+
+  .spec-pill.accent {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+
+  .nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .nav-links a {
+    text-decoration: none;
+    color: var(--ink);
+    font: 600 11px/1 var(--mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 6px 9px;
+    border: 1px solid var(--line);
+    background: #fff;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .nav-links a:hover {
+    border-color: var(--strong);
+    background: var(--strong);
+    color: #fff;
+  }
+
+  /* ---- Page Container ---- */
+  main {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 20px 22px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 18px;
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sec-num {
+    font: 700 11px/1 var(--mono);
+    background: var(--strong);
+    color: #fff;
+    padding: 4px 7px;
+    letter-spacing: 0.06em;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font: 700 15px/1.2 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .section-sub {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .section-body {
+    padding: 18px;
+  }
+
+  /* ---- Hero Lead ---- */
+  .lead-grid {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  @media (max-width: 980px) {
+    .lead-grid { grid-template-columns: 1fr; }
+  }
+
+  .lead-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 16px 18px;
+  }
+
+  .lead-card h3 {
+    margin: 0 0 8px;
+    font: 700 13px/1.2 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .lead-card p {
+    margin: 0 0 10px;
+    color: #2b2b28;
+  }
+
+  .lead-card p:last-child { margin-bottom: 0; }
+
+  .metric-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .metric {
+    border: 1px solid var(--line);
+    background: var(--panel);
+    padding: 10px 12px;
+  }
+
+  .metric .val {
+    font: 700 20px/1.1 var(--mono);
+    color: var(--strong);
+  }
+
+  .metric .val.accent { color: var(--accent); }
+
+  .metric .lbl {
+    margin-top: 4px;
+    font: 500 11px/1.3 var(--mono);
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  /* ---- Controls & Segmented Buttons ---- */
+  .sim-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 10px 14px;
+    background: #fff;
+    border: 1px solid var(--line);
+    margin-bottom: 12px;
+  }
+
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+  }
+
+  .ctrl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 600 11.5px/1 var(--mono);
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--strong);
+    background: #fff;
+  }
+
+  .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: 600 11px/1 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 7px 10px;
+    cursor: pointer;
+    transition: background 110ms ease, color 110ms ease;
+  }
+
+  .seg button + button {
+    border-left: 1px solid var(--strong);
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--strong);
+    color: #fff;
+  }
+
+  .seg button.accent-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .btn-plain {
+    appearance: none;
+    border: 1px solid var(--strong);
+    background: #fff;
+    color: var(--ink);
+    font: 600 11px/1 var(--mono);
+    text-transform: uppercase;
+    padding: 7px 10px;
+    cursor: pointer;
+  }
+
+  .btn-plain:hover {
+    background: var(--strong);
+    color: #fff;
+  }
+
+  input[type="range"] {
+    accent-color: var(--accent);
+    cursor: pointer;
+    width: 96px;
+  }
+
+  /* ---- Interactive Simulator Stage ---- */
+  .sim-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 14px;
+    align-items: start;
+  }
+
+  @media (max-width: 1120px) {
+    .sim-layout { grid-template-columns: 1fr; }
+  }
+
+  .stage-shell {
+    background: #141619;
+    border: 1px solid var(--strong);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+    overflow: hidden;
+  }
+
+  .stage-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    background: #1b1e24;
+    border-bottom: 1px solid #2e3440;
+    color: #d8dee9;
+    font: 600 11px/1.2 var(--mono);
+  }
+
+  .stage-bar .mode-pill {
+    padding: 3px 7px;
+    background: #0284c7;
+    color: #fff;
+    letter-spacing: 0.05em;
+  }
+
+  .stage-bar .mode-pill.trace {
+    background: var(--accent);
+  }
+
+  .canvas-box {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #121418;
+    cursor: crosshair;
+    user-select: none;
+    touch-action: none;
+  }
+
+  #simCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .sim-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .side-box {
+    background: #fff;
+    border: 1px solid var(--line);
+  }
+
+  .side-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 11px;
+    border-bottom: 1px solid var(--line);
+    font: 700 11px/1 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    background: var(--panel);
+  }
+
+  .side-body {
+    padding: 10px 11px;
+    font-size: 12.5px;
+  }
+
+  .side-body ol, .side-body ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  .side-body li {
+    margin-bottom: 6px;
+  }
+
+  .side-body li:last-child { margin-bottom: 0; }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 4px 0;
+    border-bottom: 1px dashed #e5e5df;
+    font: 500 11.5px/1.3 var(--mono);
+  }
+
+  .stat-row:last-child { border-bottom: 0; }
+
+  .stat-row strong { color: var(--strong); }
+  .stat-row .hi { color: var(--accent); font-weight: 700; }
+
+  .ver-list {
+    list-style: none !important;
+    padding: 0 !important;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ver-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 7px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    font: 600 11px/1.2 var(--mono);
+  }
+
+  .ver-item.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .ver-swatch {
+    width: 24px;
+    height: 24px;
+    border: 1px solid #999;
+    flex: 0 0 auto;
+    background: #fff;
+  }
+
+  .ver-badge {
+    margin-left: auto;
+    font-size: 10px;
+    padding: 2px 5px;
+    background: #111;
+    color: #fff;
+  }
+
+  .ver-item.active .ver-badge {
+    background: var(--accent);
+  }
+
+  /* ---- Proposal Cards ---- */
+  .proposal-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  @media (max-width: 1020px) {
+    .proposal-grid { grid-template-columns: 1fr; }
+  }
+
+  .prop-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .prop-card.recommended {
+    border: 2px solid var(--accent);
+  }
+
+  .prop-head {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .prop-kicker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 700 10.5px/1 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  .tag-rec {
+    background: var(--accent);
+    color: #fff;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  .tag-phase {
+    background: #111;
+    color: #fff;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  .prop-head h3 {
+    margin: 0;
+    font: 700 15px/1.25 var(--ui);
+  }
+
+  .prop-diagram {
+    background: #16191f;
+    padding: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .prop-diagram svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .prop-body {
+    padding: 13px 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+
+  .prop-body p {
+    margin: 0;
+    font-size: 13px;
+    color: #2c2c29;
+  }
+
+  .pros-cons {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+    font-size: 12.5px;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .pro { color: #0f766e; }
+  .con { color: #9a3412; }
+
+  /* ---- Spatial Geometry & Ergonomics ---- */
+  .ergo-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  @media (max-width: 1020px) {
+    .ergo-grid { grid-template-columns: 1fr; }
+  }
+
+  .diagram-panel {
+    background: #15181e;
+    border: 1px solid var(--strong);
+    padding: 14px;
+    color: #e5e9f0;
+  }
+
+  .diagram-panel svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .diagram-caption {
+    margin-top: 10px;
+    font: 500 11.5px/1.45 var(--mono);
+    color: #9ca3af;
+  }
+
+  .hud-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+  }
+
+  .hud-table th, .hud-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .hud-table th {
+    background: var(--panel);
+    font: 700 11px/1.2 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  .pill-dwell {
+    display: inline-block;
+    font: 700 10.5px/1 var(--mono);
+    padding: 3px 6px;
+    white-space: nowrap;
+  }
+  .pill-0 { background: #dbeafe; color: #1d4ed8; }
+  .pill-400 { background: #ccfbf1; color: #0f766e; }
+  .pill-1000 { background: #fef3c7; color: #92400e; }
+
+  .callout {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-left: 4px solid var(--accent);
+    background: #fff;
+    border-top: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .callout strong { color: var(--strong); }
+
+  /* ---- End-to-End Workflows ---- */
+  .workflow-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .wf-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 14px 16px;
+  }
+
+  .wf-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .wf-header h3 {
+    margin: 0;
+    font: 700 13.5px/1.2 var(--mono);
+    text-transform: uppercase;
+  }
+
+  .wf-steps {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  @media (max-width: 1020px) {
+    .wf-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  .wf-step {
+    border: 1px solid var(--line);
+    background: var(--panel);
+    padding: 9px 10px;
+    position: relative;
+  }
+
+  .wf-step.trace-step {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .wf-step-num {
+    font: 700 10px/1 var(--mono);
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .wf-step.trace-step .wf-step-num { color: var(--accent); }
+
+  .wf-step-title {
+    font: 700 12px/1.25 var(--ui);
+    margin-bottom: 4px;
+  }
+
+  .wf-step-desc {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+
+  /* ---- Architecture Grid ---- */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  @media (max-width: 960px) {
+    .arch-grid { grid-template-columns: 1fr; }
+  }
+
+  .arch-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 14px 16px;
+  }
+
+  .arch-card h3 {
+    margin: 0 0 8px;
+    font: 700 12.5px/1.2 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  pre.code-block {
+    margin: 8px 0 0;
+    padding: 11px 12px;
+    background: #15181e;
+    color: #e5e9f0;
+    font: 11.5px/1.5 var(--mono);
+    overflow-x: auto;
+    border: 1px solid #2b313d;
+  }
+
+  .tok-k { color: #7dd3fc; }
+  .tok-f { color: #5eead4; }
+  .tok-c { color: #94a3b8; }
+  .tok-s { color: #fcd34d; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>Tracing Mode · Lucida × Paper Card</h1>
+      <span class="spec-pill">card.html + lucida.html</span>
+      <span class="spec-pill accent">Pillar-Rail Hand HUD</span>
+      <span class="spec-pill">Zero-Mouse Workflow</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#simulator">Simulator</a>
+      <a href="#proposals">Entry Designs</a>
+      <a href="#ergonomics">Real Estate &amp; HUD</a>
+      <a href="#workflows">Workflows</a>
+      <a href="#architecture">Code Integration</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- INTRO / FIRST PRINCIPLES -->
+  <section class="section">
+    <div class="section-head">
+      <div class="section-title">
+        <span class="sec-num">00</span>
+        <h2>The Core Design Tension</h2>
+      </div>
+      <span class="section-sub">Why Desk Mode and Tracing Mode need different viewports — and how hands bridge them seamlessly</span>
+    </div>
+    <div class="section-body">
+      <div class="lead-grid">
+        <div class="lead-card">
+          <h3>Two Complementary Spatial Modes on One Camera + Tracker</h3>
+          <p>
+            <strong>Desk Mode (<code>card.html</code>)</strong> rectifies the entire physical desk plane so multiple cards, stamped prints, panning scans, and voice renders coexist in 1:1 millimeter space. Its trade-off is screen density: a 4-up card covers only <strong>~10–14%</strong> of a 16:9 canvas—too small to trace fine linework, faces, or pixel-art details with a real pen.
+          </p>
+          <p>
+            <strong>Tracing Mode (<code>lucida.html</code>)</strong> locks the WebGL2 viewport to a <em>single tracked marker sheet</em>, blowing its interior up to <strong>95% of viewport height</strong> and blending the reference image underneath the live rectified paper + pen tip. Crucially, on a 16:9 display, a 3:4 portrait card scaled to full height naturally leaves <strong>two wide dark pillarboxes (~30% of screen width each)</strong> to the left and right of the card—creating a dedicated, collision-free <strong>Pillar-Rail Hand HUD</strong> zone right next to the paper.
+          </p>
+        </div>
+        <div class="lead-card">
+          <h3>Key Ergonomic Principle</h3>
+          <p>
+            When tracing with a pen, <strong>your dominant hand owns the paper interior</strong> (all 5 card buttons are muted so resting knuckles or pen strokes never trigger false dwells). Meanwhile, <strong>your non-dominant hand rests on the desk beside the paper</strong>, effortlessly operating the Pillar-Rail HUD—instant-peeking raw paper, tuning opacity, toggling contour-edge mode, or extracting your traced ink back into <code>CardVersionStore</code> as a brand-new version.
+          </p>
+          <div class="metric-strip">
+            <div class="metric">
+              <div class="val">~11%</div>
+              <div class="lbl">Card area in Desk Mode</div>
+            </div>
+            <div class="metric">
+              <div class="val accent">~7.6×</div>
+              <div class="lbl">Detail magnification in Trace</div>
+            </div>
+            <div class="metric">
+              <div class="val">0 px</div>
+              <div class="lbl">HUD overlap on paper</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 1: INTERACTIVE SIMULATOR -->
+  <section class="section" id="simulator">
+    <div class="section-head">
+      <div class="section-title">
+        <span class="sec-num">01</span>
+        <h2>Interactive Prototype — Try Desk → Trace → Extract</h2>
+      </div>
+      <span class="section-sub">Hover with your cursor (simulated index finger) to dwell on buttons/HUD; click &amp; drag inside paper in Trace Mode to trace with a pen</span>
+    </div>
+    <div class="section-body">
+      <div class="sim-toolbar">
+        <div class="ctrl-row">
+          <span class="ctrl-group">
+            View
+            <span class="seg">
+              <button id="btnModeDesk" aria-pressed="true" type="button">Desk Mode</button>
+              <button id="btnModeTrace" class="accent-btn" aria-pressed="false" type="button">Trace Mode (Lucida)</button>
+            </span>
+          </span>
+          <span class="ctrl-group">
+            Entry Proposal
+            <span class="seg">
+              <button id="propA" aria-pressed="true" type="button">A: Version HUD</button>
+              <button id="propB" aria-pressed="false" type="button">B: Top-Right Slot</button>
+              <button id="propC" aria-pressed="false" type="button">C: Card → Sheet</button>
+            </span>
+          </span>
+          <span class="ctrl-group">
+            Handedness
+            <span class="seg">
+              <button id="handR" aria-pressed="true" type="button">Right-Handed</button>
+              <button id="handL" aria-pressed="false" type="button">Left-Handed</button>
+            </span>
+          </span>
+        </div>
+        <div class="ctrl-row">
+          <label class="ctrl-group">
+            Paper Angle
+            <input id="angleSlider" type="range" min="-28" max="28" value="0" step="1" />
+            <span id="angleVal" class="mono">0°</span>
+          </label>
+          <button id="btnClearInk" class="btn-plain" type="button">Clear Traced Ink</button>
+          <button id="btnResetSim" class="btn-plain" type="button">Reset Demo</button>
+        </div>
+      </div>
+
+      <div class="sim-layout">
+        <div class="stage-shell">
+          <div class="stage-bar">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="stageModePill" class="mode-pill">DESK MODE · 1280×720</span>
+              <span id="stageHint">Hover Card #3's Versions button (bottom-right) for 1s to open HUD → dwell on TRACE</span>
+            </div>
+            <span id="stageZoomStat">Card: 226×301 px (7.4% canvas)</span>
+          </div>
+          <div class="canvas-box">
+            <canvas id="simCanvas" width="1280" height="720"></canvas>
+          </div>
+        </div>
+
+        <aside class="sim-sidebar">
+          <div class="side-box">
+            <div class="side-head">
+              <span>How to Test This Prototype</span>
+              <span class="mono">1000ms dwell</span>
+            </div>
+            <div class="side-body">
+              <ol>
+                <li><strong>Desk Mode:</strong> Hover your cursor over Card #3's <strong>Versions</strong> button (Proposal A) or <strong>Top-Right Trace</strong> slot (Proposal B) for 1.0 s.</li>
+                <li>In Proposal A, dwell 1.0 s on any version tile to select it, or dwell 1.0 s on <strong>◎ TRACE THIS VERSION</strong> to zoom into fullscreen Lucida.</li>
+                <li><strong>Trace Mode:</strong> Click &amp; drag inside the paper to trace lines with your physical pen.</li>
+                <li>Hover the <strong>Pillar-Rail HUD</strong> beside the paper: instant-hover <strong>PEEK</strong> to hide reference, quick-dwell <strong>OPACITY / BLEND / ZOOM</strong>, or 1.0 s dwell <strong>✓ DONE &amp; EXTRACT</strong> to save your traced ink as a new version!</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="side-box">
+            <div class="side-head">
+              <span>Card #3 Version History</span>
+              <span id="verCountLabel" class="mono">3 versions</span>
+            </div>
+            <div class="side-body">
+              <ul id="simVerList" class="ver-list"></ul>
+            </div>
+          </div>
+
+          <div class="side-box">
+            <div class="side-head">
+              <span>Live Optical Telemetry</span>
+              <span class="mono">Paper-Lock</span>
+            </div>
+            <div class="side-body">
+              <div class="stat-row"><span>Viewport Mode</span><strong id="telMode">DESK</strong></div>
+              <div class="stat-row"><span>Card Pixel Area</span><strong id="telArea" class="hi">226 × 301 px</strong></div>
+              <div class="stat-row"><span>Blend Mode</span><strong id="telBlend">MULTIPLY</strong></div>
+              <div class="stat-row"><span>Reference Opacity</span><strong id="telOpacity">55%</strong></div>
+              <div class="stat-row"><span>Optical Zoom</span><strong id="telZoom">1.0×</strong></div>
+              <div class="stat-row"><span>Traced Ink Strokes</span><strong id="telStrokes">0</strong></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: THREE ENTRY PROPOSALS -->
+  <section class="section" id="proposals">
+    <div class="section-head">
+      <div class="section-title">
+        <span class="sec-num">02</span>
+        <h2>Entry &amp; Activation Proposals</h2>
+      </div>
+      <span class="section-sub">How tracing fits cleanly into the existing 5-button paper card without breaking printed hardware</span>
+    </div>
+    <div class="section-body">
+      <div class="proposal-grid">
+        <!-- Proposal A -->
+        <article class="prop-card recommended">
+          <div class="prop-head">
+            <div class="prop-kicker">
+              <span>Proposal A</span>
+              <span class="tag-rec">Recommended · Phase 1</span>
+            </div>
+            <h3>Launch from the Single-Handed Version HUD</h3>
+          </div>
+          <div class="prop-diagram">
+            <svg viewBox="0 0 360 156" xmlns="http://www.w3.org/2000/svg">
+              <rect x="0" y="0" width="360" height="156" fill="#16191f"/>
+              <!-- HUD Panel -->
+              <rect x="14" y="10" width="332" height="94" fill="#0d1117" stroke="#2dd4bf" stroke-width="1.6"/>
+              <text x="24" y="25" fill="#2dd4bf" font-family="monospace" font-size="9.5" font-weight="700">CARD #3 · VERSIONS (3)</text>
+              <!-- Tiles -->
+              <rect x="24" y="33" width="60" height="58" fill="#1e242d" stroke="#475569"/>
+              <text x="54" y="64" fill="#94a3b8" font-family="monospace" font-size="8.5" text-anchor="middle">v0 EMPTY</text>
+              <rect x="92" y="33" width="60" height="58" fill="#1e242d" stroke="#475569"/>
+              <rect x="98" y="39" width="48" height="36" fill="#f4f4f0"/>
+              <path d="M106 66 L122 46 L138 66 Z" fill="none" stroke="#111" stroke-width="2"/>
+              <text x="122" y="86" fill="#cbd5e1" font-family="monospace" font-size="8.5" text-anchor="middle">v1 SCAN</text>
+              <rect x="160" y="33" width="60" height="58" fill="#103634" stroke="#38bdf8" stroke-width="1.8"/>
+              <rect x="166" y="39" width="48" height="36" fill="#1e3a5f"/>
+              <circle cx="198" cy="50" r="6" fill="#fbbf24"/>
+              <path d="M166 75 L184 56 L200 68 L214 58 L214 75 Z" fill="#0f766e"/>
+              <text x="190" y="86" fill="#e0f2fe" font-family="monospace" font-size="8.5" text-anchor="middle">v2 PIXEL</text>
+              <!-- Right Action Dock inside Version HUD -->
+              <line x1="230" y1="33" x2="230" y2="91" stroke="#334155" stroke-dasharray="3 3"/>
+              <rect x="240" y="33" width="96" height="58" fill="#0f3d39" stroke="#2dd4bf" stroke-width="2"/>
+              <circle cx="288" cy="54" r="10" fill="none" stroke="#2dd4bf" stroke-width="1.8"/>
+              <circle cx="288" cy="54" r="3" fill="#2dd4bf"/>
+              <text x="288" y="77" fill="#ccfbf1" font-family="monospace" font-size="9" font-weight="700" text-anchor="middle">TRACE v2</text>
+              <text x="288" y="87" fill="#5eead4" font-family="monospace" font-size="7.5" text-anchor="middle">DWELL 1.0s</text>
+              <!-- Card Bottom Tray -->
+              <rect x="108" y="118" width="144" height="28" fill="#20242c" stroke="#22c55e" stroke-opacity="0.6"/>
+              <rect x="224" y="122" width="22" height="20" fill="#0d9488" fill-opacity="0.35" stroke="#2dd4bf"/>
+              <path d="M235 118 L235 104" stroke="#2dd4bf" stroke-dasharray="3 2"/>
+              <text x="166" y="135" fill="#94a3b8" font-family="monospace" font-size="8.5" text-anchor="middle">EXISTING 5-BTN CARD</text>
+            </svg>
+          </div>
+          <div class="prop-body">
+            <p>
+              Extends the single-handed <strong>Version HUD</strong> we already built with a dedicated <strong><code>◎ TRACE</code></strong> action tile docked on the right side of the version strip.
+            </p>
+            <p>
+              Open Versions (1 s) → optionally pick which version to trace (1 s) → dwell 1 s on <strong><code>TRACE</code></strong> to morph fullscreen into Camera Lucida on that exact version.
+            </p>
+            <div class="pros-cons">
+              <div class="pro"><strong>+ Zero reprinting:</strong> Works immediately on every existing 5-button printed card.</div>
+              <div class="pro"><strong>+ Version-aware:</strong> Naturally lets you choose <em>which</em> captured/rendered version to trace before zooming in.</div>
+              <div class="con"><strong>− 2 dwells to enter:</strong> Open Version HUD (1 s), then dwell on Trace tile (1 s).</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Proposal B -->
+        <article class="prop-card">
+          <div class="prop-head">
+            <div class="prop-kicker">
+              <span>Proposal B</span>
+              <span class="tag-phase">Phase 2 · 1-Dwell Fast Entry</span>
+            </div>
+            <h3>Top-Right Lucida Slot (Unused Safe Area)</h3>
+          </div>
+          <div class="prop-diagram">
+            <svg viewBox="0 0 360 156" xmlns="http://www.w3.org/2000/svg">
+              <rect x="0" y="0" width="360" height="156" fill="#16191f"/>
+              <!-- Card outline -->
+              <rect x="112" y="12" width="136" height="132" fill="#f7f7f4" stroke="#111" stroke-width="5" stroke-dasharray="6 4"/>
+              <rect x="122" y="22" width="116" height="112" fill="#fff" stroke="#cbd5e1"/>
+              <!-- Top bar: swatch left, NEW trace button right -->
+              <circle cx="134" cy="34" r="7" fill="#1d4ed8" stroke="#111" stroke-width="1.2"/>
+              <rect x="147" y="29" width="22" height="10" fill="none" stroke="#94a3b8" stroke-dasharray="2 2"/>
+              <rect x="212" y="24" width="22" height="22" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+              <path d="M217 31 L217 28 L220 28 M226 28 L229 28 L229 31 M229 39 L229 42 L226 42 M220 42 L217 42 L217 39" fill="none" stroke="#0f766e" stroke-width="1.5"/>
+              <circle cx="223" cy="35" r="2.5" fill="#0f766e"/>
+              <!-- Callout arrow -->
+              <path d="M236 35 L270 35" stroke="#2dd4bf" stroke-width="1.5"/>
+              <rect x="270" y="20" width="80" height="34" fill="#0d1117" stroke="#2dd4bf"/>
+              <text x="310" y="34" fill="#2dd4bf" font-family="monospace" font-size="8.5" font-weight="700" text-anchor="middle">NEW SLOT</text>
+              <text x="310" y="46" fill="#e2e8f0" font-family="monospace" font-size="8" text-anchor="middle">1s → LUCIDA</text>
+              <!-- Drawing area -->
+              <rect x="126" y="50" width="108" height="58" fill="#f8fafc" stroke="#e2e8f0"/>
+              <text x="180" y="82" fill="#64748b" font-family="monospace" font-size="8.5" text-anchor="middle">CANVAS UNCHANGED</text>
+              <!-- Existing bottom 5 buttons -->
+              <g fill="#f1f5f9" stroke="#64748b" stroke-width="1">
+                <rect x="126" y="112" width="18" height="18"/>
+                <rect x="146" y="112" width="18" height="18"/>
+                <rect x="166" y="112" width="18" height="18"/>
+                <rect x="186" y="112" width="18" height="18"/>
+                <rect x="216" y="112" width="18" height="18"/>
+              </g>
+              <text x="18" y="34" fill="#94a3b8" font-family="monospace" font-size="8.5">x: 17.9..20.5</text>
+              <text x="18" y="46" fill="#94a3b8" font-family="monospace" font-size="8.5">y:  3.5..6.1</text>
+              <text x="18" y="58" fill="#5eead4" font-family="monospace" font-size="8.5">(2.6×2.6 cells)</text>
+            </svg>
+          </div>
+          <div class="prop-body">
+            <p>
+              Claims the currently empty <strong>top-right corner</strong> of the card's top toolbar (<code>x: 17.9..20.5, y: 3.5..6.1</code>)—symmetrical with the top-left ink swatch and zero loss to <code>CARD_CANVAS</code>.
+            </p>
+            <p>
+              Matches the <em>Maximize / Overlay</em> icon already sketched in <code>docs/09-icon-sheet.html</code>. One 1.0 s dwell jumps straight into fullscreen Lucida on the card's active version.
+            </p>
+            <div class="pros-cons">
+              <div class="pro"><strong>+ Fastest entry:</strong> Single 1.0 s dwell straight to fullscreen tracing.</div>
+              <div class="pro"><strong>+ Zero canvas loss:</strong> Uses dead whitespace in the existing top toolbar.</div>
+              <div class="con"><strong>− Virtual on old cards:</strong> Needs a visual overlay cue until new cards are printed with the icon.</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Proposal C -->
+        <article class="prop-card">
+          <div class="prop-head">
+            <div class="prop-kicker">
+              <span>Proposal C</span>
+              <span class="tag-phase">Phase 2 · Multi-Sheet Power</span>
+            </div>
+            <h3>Source Card → Blank Card / Full-Letter Sheet</h3>
+          </div>
+          <div class="prop-diagram">
+            <svg viewBox="0 0 360 156" xmlns="http://www.w3.org/2000/svg">
+              <rect x="0" y="0" width="360" height="156" fill="#16191f"/>
+              <!-- Small source card -->
+              <rect x="20" y="32" width="84" height="106" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+              <rect x="28" y="44" width="68" height="68" fill="#1e3a5f"/>
+              <circle cx="76" cy="58" r="7" fill="#fbbf24"/>
+              <path d="M28 112 L52 80 L74 96 L96 76 L96 112 Z" fill="#0f766e"/>
+              <text x="62" y="24" fill="#38bdf8" font-family="monospace" font-size="8.5" font-weight="700" text-anchor="middle">SOURCE #3</text>
+              <text x="62" y="128" fill="#94a3b8" font-family="monospace" font-size="7.5" text-anchor="middle">4-up (has ink)</text>
+              <!-- Transfer arrow -->
+              <path d="M112 85 L178 85" stroke="#2dd4bf" stroke-width="2" stroke-dasharray="5 3"/>
+              <polygon points="178,80 188,85 178,90" fill="#2dd4bf"/>
+              <rect x="116" y="54" width="64" height="22" fill="#0d1117" stroke="#2dd4bf"/>
+              <text x="148" y="68" fill="#ccfbf1" font-family="monospace" font-size="8" text-anchor="middle">TRACE ONTO</text>
+              <!-- Large blank tracing sheet -->
+              <rect x="196" y="14" width="144" height="128" fill="#ffffff" stroke="#111" stroke-width="4" stroke-dasharray="7 4"/>
+              <rect x="210" y="28" width="116" height="100" fill="#1e3a5f" fill-opacity="0.22" stroke="#0d9488" stroke-dasharray="4 3"/>
+              <path d="M220 116 L254 70 L282 94 L314 66" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+              <text x="268" y="138" fill="#0f766e" font-family="monospace" font-size="8" font-weight="700" text-anchor="middle">BLANK SHEET #10 (LUCIDA)</text>
+            </svg>
+          </div>
+          <div class="prop-body">
+            <p>
+              Solves a real physical problem: if Card #3 already has messy pen ink drawn on it, you often want to trace its AI-rendered/captured artwork onto a <strong>fresh blank card</strong> or a <strong>full-letter marker sheet</strong>.
+            </p>
+            <p>
+              In Version HUD, dwell <strong><code>TRACE ONTO…</code></strong> → hover any other tracked card/sheet on the desk for 1 s → that blank sheet locks fullscreen with Card #3's art projected inside it.
+            </p>
+            <div class="pros-cons">
+              <div class="pro"><strong>+ Clean paper &amp; big surface:</strong> Trace small card art at full US-Letter physical scale.</div>
+              <div class="pro"><strong>+ Preserves original card:</strong> Source card stays untouched as your digital palette.</div>
+              <div class="con"><strong>− Extra target selection:</strong> Adds a "pick target sheet" step when >1 card is visible.</div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="callout">
+        <strong>Recommended Path:</strong> Ship <strong>Proposal A (<code>◎ TRACE</code> tile in the existing single-handed Version HUD)</strong> + the <strong>Pillar-Rail Hand HUD</strong> first—it requires zero changes to printed cards and automatically supports tracing any version (scanned composite, AI pixel art, or prior traced ink). Then layer <strong>Proposal B</strong> (top-right quick-trace virtual slot) and <strong>Proposal C</strong> (optional "Trace Onto Blank Sheet" picker when multiple sheets are detected) on top of the exact same Lucida engine.
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: MAXIMUM REAL ESTATE & PILLAR-RAIL HAND HUD -->
+  <section class="section" id="ergonomics">
+    <div class="section-head">
+      <div class="section-title">
+        <span class="sec-num">03</span>
+        <h2>Maximum Real Estate &amp; Pillar-Rail Hand HUD</h2>
+      </div>
+      <span class="section-sub">Exploiting 16:9 widescreen margins around a 3:4 portrait card so drawing hands and HUD hands never collide</span>
+    </div>
+    <div class="section-body">
+      <div class="ergo-grid">
+        <div class="diagram-panel">
+          <svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg">
+            <!-- 16:9 Fullscreen stage -->
+            <rect x="0" y="0" width="640" height="360" fill="#121418"/>
+            <!-- Left Pillar-Rail Zone (Non-Dominant Hand) -->
+            <rect x="12" y="16" width="166" height="328" fill="#0d1117" stroke="#2dd4bf" stroke-width="1.5" stroke-dasharray="5 3"/>
+            <text x="95" y="34" fill="#2dd4bf" font-family="monospace" font-size="10" font-weight="700" text-anchor="middle">LEFT PILLAR RAIL</text>
+            <text x="95" y="47" fill="#94a3b8" font-family="monospace" font-size="8.5" text-anchor="middle">Non-dominant hand zone</text>
+
+            <!-- Rail widgets -->
+            <rect x="24" y="58" width="142" height="40" fill="#172554" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="95" y="76" fill="#dbeafe" font-family="monospace" font-size="10" font-weight="700" text-anchor="middle">👁 PEEK PAPER</text>
+            <text x="95" y="90" fill="#93c5fd" font-family="monospace" font-size="8" text-anchor="middle">0 ms momentary hold</text>
+
+            <rect x="24" y="106" width="142" height="58" fill="#111827" stroke="#334155"/>
+            <text x="32" y="121" fill="#94a3b8" font-family="monospace" font-size="8.5">OPACITY (400 ms)</text>
+            <rect x="30" y="128" width="40" height="28" fill="#1f2937" stroke="#475569"/>
+            <text x="50" y="146" fill="#cbd5e1" font-family="monospace" font-size="9" text-anchor="middle">25%</text>
+            <rect x="75" y="128" width="40" height="28" fill="#0f3d39" stroke="#2dd4bf" stroke-width="1.6"/>
+            <text x="95" y="146" fill="#ccfbf1" font-family="monospace" font-size="9" font-weight="700" text-anchor="middle">55%</text>
+            <rect x="120" y="128" width="40" height="28" fill="#1f2937" stroke="#475569"/>
+            <text x="140" y="146" fill="#cbd5e1" font-family="monospace" font-size="9" text-anchor="middle">80%</text>
+
+            <rect x="24" y="172" width="142" height="44" fill="#111827" stroke="#334155"/>
+            <text x="95" y="191" fill="#e2e8f0" font-family="monospace" font-size="9.5" font-weight="700" text-anchor="middle">BLEND: MULTIPLY</text>
+            <text x="95" y="206" fill="#5eead4" font-family="monospace" font-size="8" text-anchor="middle">Ghost · Multiply · Edges</text>
+
+            <rect x="24" y="224" width="142" height="44" fill="#111827" stroke="#334155"/>
+            <text x="95" y="243" fill="#e2e8f0" font-family="monospace" font-size="9.5" font-weight="700" text-anchor="middle">ZOOM: 1.0× FIT</text>
+            <text x="95" y="258" fill="#94a3b8" font-family="monospace" font-size="8" text-anchor="middle">Toggle 1.7× detail</text>
+
+            <rect x="24" y="276" width="142" height="58" fill="#111827" stroke="#334155"/>
+            <text x="95" y="295" fill="#94a3b8" font-family="monospace" font-size="8.5" text-anchor="middle">VERSION STEPPER</text>
+            <rect x="32" y="302" width="56" height="24" fill="#1f2937" stroke="#475569"/>
+            <text x="60" y="318" fill="#e2e8f0" font-family="monospace" font-size="9" text-anchor="middle">◀ PREV</text>
+            <rect x="102" y="302" width="56" height="24" fill="#1f2937" stroke="#475569"/>
+            <text x="130" y="318" fill="#e2e8f0" font-family="monospace" font-size="9" text-anchor="middle">NEXT ▶</text>
+
+            <!-- Center Full-Height Paper (95% height!) -->
+            <rect x="192" y="10" width="256" height="340" fill="#f7f7f4" stroke="#ffffff" stroke-width="2"/>
+            <!-- Marker Border -->
+            <rect x="200" y="18" width="240" height="324" fill="none" stroke="#111" stroke-width="6" stroke-dasharray="10 6"/>
+            <!-- Drawing Canvas (huge!) -->
+            <rect x="220" y="54" width="200" height="236" fill="#dbeafe" fill-opacity="0.35" stroke="#0d9488" stroke-dasharray="4 3"/>
+            <text x="320" y="162" fill="#0f172a" font-family="monospace" font-size="13" font-weight="700" text-anchor="middle">RECTIFIED PAPER</text>
+            <text x="320" y="180" fill="#0f766e" font-family="monospace" font-size="10.5" text-anchor="middle">95% Viewport Height</text>
+            <text x="320" y="198" fill="#475569" font-family="monospace" font-size="9" text-anchor="middle">Pen-only · Card buttons muted</text>
+            <!-- Muted bottom buttons -->
+            <text x="320" y="314" fill="#94a3b8" font-family="monospace" font-size="8.5" text-anchor="middle">[ muted during trace ]</text>
+
+            <!-- Right Pillar-Rail Zone (Commit / Exit Actions) -->
+            <rect x="462" y="16" width="166" height="328" fill="#0d1117" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+            <text x="545" y="34" fill="#94a3b8" font-family="monospace" font-size="10" font-weight="700" text-anchor="middle">RIGHT PILLAR RAIL</text>
+            <text x="545" y="47" fill="#64748b" font-family="monospace" font-size="8.5" text-anchor="middle">High-intent actions (1.0 s)</text>
+
+            <!-- Safe resting space for right wrist -->
+            <rect x="474" y="140" width="142" height="192" fill="#1e293b" fill-opacity="0.35" stroke="#334155" stroke-dasharray="3 3"/>
+            <text x="545" y="232" fill="#64748b" font-family="monospace" font-size="9" text-anchor="middle">DEAD ZONE</text>
+            <text x="545" y="246" fill="#475569" font-family="monospace" font-size="8" text-anchor="middle">(resting pen wrist</text>
+            <text x="545" y="258" fill="#475569" font-family="monospace" font-size="8" text-anchor="middle">never hits controls)</text>
+
+            <!-- Upper-right commit & exit (out of wrist path) -->
+            <rect x="474" y="58" width="142" height="36" fill="#064e3b" stroke="#34d399" stroke-width="1.6"/>
+            <text x="545" y="75" fill="#d1fae5" font-family="monospace" font-size="9.5" font-weight="700" text-anchor="middle">✓ DONE &amp; EXTRACT</text>
+            <text x="545" y="88" fill="#6ee7b7" font-family="monospace" font-size="7.5" text-anchor="middle">1.0 s → saves new version</text>
+
+            <rect x="474" y="100" width="142" height="30" fill="#271a1a" stroke="#f87171"/>
+            <text x="545" y="119" fill="#fecaca" font-family="monospace" font-size="9.5" font-weight="700" text-anchor="middle">✕ EXIT TO DESK (1.0 s)</text>
+          </svg>
+          <div class="diagram-caption">
+            <strong>16:9 Geometric Bonus:</strong> At 1280×720, scaling a 24×32 card to 95% height yields a <strong>513×684 px</strong> live tracing area (~7.6× more pixels than Desk Mode) while leaving <strong>383 px</strong> of dark pillarbox on each side. Mapping HUD controls to card-relative outer cells (<code>mx &lt; -2.5</code> / <code>mx &gt; 26.5</code>) keeps them in exact physical reach on the desk while keeping the lower-right wrist zone completely dead.
+          </div>
+        </div>
+
+        <div>
+          <table class="hud-table">
+            <thead>
+              <tr>
+                <th>Control</th>
+                <th>Interaction</th>
+                <th>Why This Timing Works</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>👁 Peek Paper</strong></td>
+                <td><span class="pill-dwell pill-0">0 ms Hold</span></td>
+                <td>Non-destructive &amp; instant. Rest non-dominant finger on Peek to drop reference opacity to 0% and inspect your real ink strokes; lift finger to restore immediately.</td>
+              </tr>
+              <tr>
+                <td><strong>Opacity Presets</strong><br><code>25% / 55% / 80%</code></td>
+                <td><span class="pill-dwell pill-400">400 ms Dwell</span></td>
+                <td>Faster than 1 s so tuning visibility mid-stroke feels nimble, while still filtering accidental hand transit.</td>
+              </tr>
+              <tr>
+                <td><strong>Blend Mode</strong><br><code>Ghost · Multiply · Edges</code></td>
+                <td><span class="pill-dwell pill-400">400 ms Dwell</span></td>
+                <td><strong>Multiply</strong> keeps dark pen ink razor sharp over color art; <strong>Edges</strong> runs a live 3×3 Sobel contour filter so you only trace clean outlines!</td>
+              </tr>
+              <tr>
+                <td><strong>Detail Zoom</strong><br><code>1.0× ↔ 1.7×</code></td>
+                <td><span class="pill-dwell pill-400">400 ms Dwell</span></td>
+                <td>Zooms into the center (or tracks pen-tip quadrant) for tiny facial/pixel details without moving the camera closer.</td>
+              </tr>
+              <tr>
+                <td><strong>✓ Done &amp; Extract</strong></td>
+                <td><span class="pill-dwell pill-1000">1000 ms Dwell</span></td>
+                <td>High-intent exit placed in the upper corner (away from resting wrist). Runs a clean burst of <code>CardInkExtractor</code>, saves traced ink as a new card version, and zooms back to Desk Mode.</td>
+              </tr>
+              <tr>
+                <td><strong>✕ Exit to Desk</strong></td>
+                <td><span class="pill-dwell pill-1000">1000 ms Dwell</span></td>
+                <td>Returns smoothly to Desk Mode without saving a new ink version (your physical drawing remains on the card).</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="callout">
+            <strong>Occlusion Safety:</strong> When your drawing hand covers 50–65% of the marker perimeter, the WASM tracker's complementary 2-track border still solves <code>m.H</code>. During any momentary full occlusion (&lt; 1.5 s), Trace Mode freezes <code>lastGoodH</code> with a subtle amber <code>POSE HELD</code> pill so the reference art and Pillar-Rail HUD <em>never flash or vanish mid-stroke</em>.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: END-TO-END WORKFLOWS -->
+  <section class="section" id="workflows">
+    <div class="section-head">
+      <div class="section-title">
+        <span class="sec-num">04</span>
+        <h2>End-to-End Creative Workflows</h2>
+      </div>
+      <span class="section-sub">Closing the physical ↔ generative loop: sketch → AI render / scan → Lucida trace → extract as new version</span>
+    </div>
+    <div class="section-body">
+      <div class="workflow-stack">
+        <!-- Workflow 1 -->
+        <div class="wf-card">
+          <div class="wf-header">
+            <h3>Workflow 1 · Voice-Generated Art → Hand-Traced Physical Ink (Blank Card Loop)</h3>
+            <span class="spec-pill accent">Single Card · Proposal A</span>
+          </div>
+          <div class="wf-steps">
+            <div class="wf-step">
+              <div class="wf-step-num">Step 1 · Desk</div>
+              <div class="wf-step-title">Generate on Blank Card</div>
+              <div class="wf-step-desc">Hold <strong>Render</strong> on a blank card and speak: <em>"cozy ramen shop storefront"</em> → saved as <code>v1 PIXEL</code>.</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 2 · HUD</div>
+              <div class="wf-step-title">Open Version HUD</div>
+              <div class="wf-step-desc">Dwell 1 s on <strong>Versions</strong>. Leave the button; dwell 1 s on <strong><code>◎ TRACE v1</code></strong>.</div>
+            </div>
+            <div class="wf-step trace-step">
+              <div class="wf-step-num">Step 3 · Lucida</div>
+              <div class="wf-step-title">Fullscreen Paper-Lock</div>
+              <div class="wf-step-desc">Sidebar collapses; card blows up to 95% height. <code>v1 PIXEL</code> locks 1:1 to <code>CARD_CANVAS</code>.</div>
+            </div>
+            <div class="wf-step trace-step">
+              <div class="wf-step-num">Step 4 · Trace</div>
+              <div class="wf-step-title">Draw with Real Pen</div>
+              <div class="wf-step-desc">Left hand switches Blend to <strong>Edges</strong> and taps <strong>Peek Paper</strong> while right hand inks the storefront.</div>
+            </div>
+            <div class="wf-step trace-step">
+              <div class="wf-step-num">Step 5 · Extract</div>
+              <div class="wf-step-title">Done &amp; Extract</div>
+              <div class="wf-step-desc">Dwell 1 s on <strong>✓ DONE &amp; EXTRACT</strong>. Burst-extracts your physical ink cleanly (occluder-masked).</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 6 · Desk</div>
+              <div class="wf-step-title">Saved as v2 TRACED</div>
+              <div class="wf-step-desc">Zooms back to Desk Mode. Your hand-traced ink is now <code>v2 TRACED</code>—ready to stamp, scale, or re-render!</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workflow 2 -->
+        <div class="wf-card">
+          <div class="wf-header">
+            <h3>Workflow 2 · Multi-Card Scan Composition → Detailed Hand-Inked Revision</h3>
+            <span class="spec-pill">Captured Imagery → Detail Polish</span>
+          </div>
+          <div class="wf-steps">
+            <div class="wf-step">
+              <div class="wf-step-num">Step 1 · Desk</div>
+              <div class="wf-step-title">Arrange &amp; Scan</div>
+              <div class="wf-step-desc">Stamp elements across the desk, then pan <strong>Scan</strong> on Card #2 to capture a composite layout.</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 2 · Desk</div>
+              <div class="wf-step-title">Unified Render</div>
+              <div class="wf-step-desc">Hold <strong>Render</strong> to unify all scanned items into one cohesive pixel-art illustration (<code>v2 PIXEL</code>).</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 3 · Entry</div>
+              <div class="wf-step-title">Enter Trace Mode</div>
+              <div class="wf-step-desc">Dwell 1 s on top-right <strong>Trace</strong> slot (or via Version HUD) to blow Card #2 up fullscreen.</div>
+            </div>
+            <div class="wf-step trace-step">
+              <div class="wf-step-num">Step 4 · Lucida</div>
+              <div class="wf-step-title">1.7× Detail Zoom</div>
+              <div class="wf-step-desc">Left hand toggles <strong>1.7× Zoom</strong> and <strong>Multiply</strong> blend to refine tiny architectural &amp; character details.</div>
+            </div>
+            <div class="wf-step trace-step">
+              <div class="wf-step-num">Step 5 · Peek</div>
+              <div class="wf-step-title">Check Raw Linework</div>
+              <div class="wf-step-desc">Momentarily touch <strong>👁 PEEK</strong> to verify ink weight and gaps directly on the paper feed.</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 6 · Loop</div>
+              <div class="wf-step-title">Extract or Iterate</div>
+              <div class="wf-step-desc">Extract traced ink as <code>v3 TRACED</code>, or step back to <code>v2 PIXEL</code> anytime via the Version HUD.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workflow 3 -->
+        <div class="wf-card">
+          <div class="wf-header">
+            <h3>Workflow 3 · Small 4-Up Card Source → Full-Letter Marker Sheet Tracing</h3>
+            <span class="spec-pill">Proposal C · Two-Sheet Transfer</span>
+          </div>
+          <div class="wf-steps">
+            <div class="wf-step">
+              <div class="wf-step-num">Step 1 · Desk</div>
+              <div class="wf-step-title">Card #3 Holds Art</div>
+              <div class="wf-step-desc">Card #3 already has pen ink from an earlier sketch plus a generated <code>v2 PIXEL</code> render.</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 2 · Desk</div>
+              <div class="wf-step-title">Place Blank Sheet</div>
+              <div class="wf-step-desc">Place a blank Full-Letter marker sheet (<code>#10</code>) on the desk beside Card #3.</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 3 · HUD</div>
+              <div class="wf-step-title">Trace Onto…</div>
+              <div class="wf-step-desc">In Card #3's Version HUD, dwell on <strong><code>TRACE ONTO…</code></strong> and dwell 1 s on Sheet #10.</div>
+            </div>
+            <div class="wf-step trace-step">
+              <div class="wf-step-num">Step 4 · Lucida</div>
+              <div class="wf-step-title">Auto-Fit to Sheet #10</div>
+              <div class="wf-step-desc"><code>fitPlacement()</code> scales Card #3's art cleanly into Sheet #10's inner area—filling the entire display.</div>
+            </div>
+            <div class="wf-step trace-step">
+              <div class="wf-step-num">Step 5 · Trace</div>
+              <div class="wf-step-title">Full-Page Drawing</div>
+              <div class="wf-step-desc">Trace freely with maximum physical space; Pillar-Rail HUD still controls Peek, Opacity, and Blend.</div>
+            </div>
+            <div class="wf-step">
+              <div class="wf-step-num">Step 6 · Done</div>
+              <div class="wf-step-title">Return to Desk</div>
+              <div class="wf-step-desc">Exit or extract into Sheet #10's version history while Card #3 remains untouched.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: TECHNICAL ARCHITECTURE -->
+  <section class="section" id="architecture">
+    <div class="section-head">
+      <div class="section-title">
+        <span class="sec-num">05</span>
+        <h2>Code Integration Architecture (Minimal Delta)</h2>
+      </div>
+      <span class="section-sub">Directly reusing <code>src/lucida/renderer.ts</code>, <code>src/lucida/view.ts</code>, <code>src/card/versions.ts</code>, and <code>src/card/extract.ts</code></span>
+    </div>
+    <div class="section-body">
+      <div class="arch-grid">
+        <div class="arch-card">
+          <h3>1. Unified View Mode inside <code>card.html</code></h3>
+          <p style="margin:0 0 8px;font-size:13px;color:#333;">
+            Both <code>card.html</code> and <code>lucida.html</code> already run the exact same WASM <code>MarkerTracker</code> and <code>ResolvedCamera</code>. Add a <code>viewMode: "desk" | "trace"</code> toggle in <code>src/card/app.ts</code> and a <code>body.trace-mode</code> CSS class that hides <code>.sidebar</code> + <code>.toolbar</code> so <code>.stage-stack</code> fills <code>100vw × 100vh</code>.
+          </p>
+          <pre class="code-block"><span class="tok-k">type</span> TraceSession = {
+  targetMarkerId: <span class="tok-k">number</span>;      <span class="tok-c">// physical card/sheet being traced on</span>
+  sourceMarkerId: <span class="tok-k">number</span>;      <span class="tok-c">// card owning the version history</span>
+  versionIndex: <span class="tok-k">number</span>;        <span class="tok-c">// active version from CardVersionStore</span>
+  blendMode: <span class="tok-s">"ghost"</span> | <span class="tok-s">"multiply"</span> | <span class="tok-s">"edges"</span>;
+  imageOpacity: <span class="tok-k">number</span>;        <span class="tok-c">// 0.25 | 0.55 | 0.80</span>
+  peekingPaper: <span class="tok-k">boolean</span>;       <span class="tok-c">// instant 0ms momentary hide-reference</span>
+  zoom: <span class="tok-k">number</span>;                <span class="tok-c">// 1.0 (fit card) | 1.7 (detail)</span>
+  lastGoodH: Float64Array;     <span class="tok-c">// freeze pose during brief hand occlusion</span>
+};</pre>
+        </div>
+
+        <div class="arch-card">
+          <h3>2. Exact 1:1 Alignment with <code>CARD_CANVAS</code></h3>
+          <p style="margin:0 0 8px;font-size:13px;color:#333;">
+            In <code>src/lucida/renderer.ts</code>, pass the version's <code>HTMLCanvasElement</code> straight to <code>paperRenderer.setImage(canvas)</code> and compute <code>cellToImage</code> directly from <code>CARD_CANVAS</code> (<code>x: 3.92, y: 6.52, w: 16.16, h: 18.96</code>) so the traced reference matches Desk Mode pixel-for-pixel without manual handle dragging.
+          </p>
+          <pre class="code-block"><span class="tok-c">// In COMPOSITE_FS (src/lucida/renderer.ts):</span>
+<span class="tok-k">if</span> (uBlendMode == 1) {
+  <span class="tok-c">// Multiply Lightbox: keeps physical pen ink crisp &amp; dark</span>
+  vec3 ref = mix(vec3(1.0), img.rgb, effImgAlpha);
+  col = mix(ref, paper.rgb * ref, uPaperOpacity * paper.a);
+} <span class="tok-k">else if</span> (uBlendMode == 2) {
+  <span class="tok-c">// Sobel Contour Edges: razor-sharp cyan outlines for tracing</span>
+  <span class="tok-k">float</span> edge = sobelEdge(uImage, iuv);
+  col = mix(paper.rgb, vec3(0.05, 0.85, 0.78), edge * effImgAlpha);
+}</pre>
+        </div>
+
+        <div class="arch-card">
+          <h3>3. Hand-to-Pillar-Rail Coordinate Mapping</h3>
+          <p style="margin:0 0 8px;font-size:13px;color:#333;">
+            In Trace Mode, reuse <code>HandTracker</code>'s existing <code>hand.indexTip</code> and project through the tracked sheet's <code>Hinv</code> into marker cells, then into <code>PaperView</code> screen pixels—giving exact hit-testing on the Pillar-Rail controls even if the paper rotates!
+          </p>
+          <pre class="code-block"><span class="tok-k">const</span> cell = <span class="tok-f">pixelToMarkerCell</span>(cam, Hinv, tip.x, tip.y);
+<span class="tok-k">if</span> (cell) {
+  <span class="tok-k">const</span> [sx, sy] = paperView.<span class="tok-f">toScreen</span>(cell[0], cell[1]);
+  <span class="tok-c">// Only test Pillar-Rail tiles outside [0..24, 0..32]</span>
+  <span class="tok-k">if</span> (cell[0] &lt; -1.5 || cell[0] &gt; 25.5) {
+    <span class="tok-f">updatePillarRailHover</span>(traceSession, sx, sy, now);
+  }
+}</pre>
+        </div>
+
+        <div class="arch-card">
+          <h3>4. Closing the Loop: <code>Done &amp; Extract</code></h3>
+          <p style="margin:0 0 8px;font-size:13px;color:#333;">
+            When the user dwells 1000 ms on <strong><code>✓ DONE &amp; EXTRACT</code></strong>, accumulate ~10 clean frames through <code>InkBurstAccumulator</code> + <code>CardInkExtractor</code> (masking out the pen &amp; hand automatically), wrap as a <code>CapturedCardContent</code>, and push into <code>cardVersions</code> as <code>"TRACED"</code> before zooming smoothly back to Desk Mode.
+          </p>
+          <pre class="code-block"><span class="tok-k">const</span> burst = traceBurst.<span class="tok-f">finalize</span>(inkExtractor);
+<span class="tok-k">if</span> (burst &amp;&amp; burst.inkPixels &gt; 0) {
+  <span class="tok-k">const</span> content = <span class="tok-f">burstToCapturedContent</span>(targetId, burst, pose, now);
+  cardVersions.<span class="tok-f">pushVersion</span>(targetId, content, <span class="tok-s">"TRACED"</span>);
+}
+<span class="tok-f">exitTraceMode</span>(); <span class="tok-c">// restores Desk Mode + sidebar</span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  /* =========================================================================
+   * Interactive Simulator: Desk Mode <-> Fullscreen Lucida Trace Mode
+   * Demonstrates Proposal A (Version HUD), Proposal B (Top-Right Slot),
+   * Proposal C (Card -> Full Sheet Transfer), Pillar-Rail Hand HUD,
+   * 1000ms Dwell, Momentary Peek, Blend Modes (Ghost / Multiply / Sobel Edges),
+   * Real Pen Tracing, and Done & Extract -> New Card Version!
+   * ========================================================================= */
+
+  const canvas = document.getElementById("simCanvas");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const btnModeDesk = document.getElementById("btnModeDesk");
+  const btnModeTrace = document.getElementById("btnModeTrace");
+  const propBtns = {
+    A: document.getElementById("propA"),
+    B: document.getElementById("propB"),
+    C: document.getElementById("propC"),
+  };
+  const handR = document.getElementById("handR");
+  const handL = document.getElementById("handL");
+  const angleSlider = document.getElementById("angleSlider");
+  const angleVal = document.getElementById("angleVal");
+  const btnClearInk = document.getElementById("btnClearInk");
+  const btnResetSim = document.getElementById("btnResetSim");
+
+  const stageModePill = document.getElementById("stageModePill");
+  const stageHint = document.getElementById("stageHint");
+  const stageZoomStat = document.getElementById("stageZoomStat");
+  const simVerList = document.getElementById("simVerList");
+  const verCountLabel = document.getElementById("verCountLabel");
+  const telMode = document.getElementById("telMode");
+  const telArea = document.getElementById("telArea");
+  const telBlend = document.getElementById("telBlend");
+  const telOpacity = document.getElementById("telOpacity");
+  const telZoom = document.getElementById("telZoom");
+  const telStrokes = document.getElementById("telStrokes");
+
+  /* ---- Procedural Sample Artworks (Pixel Art + Scanned Sketch + Edge Map) ---- */
+  function createRamenPixelArt() {
+    const c = document.createElement("canvas");
+    c.width = 96;
+    c.height = 112;
+    const g = c.getContext("2d");
+    // Night sky gradient bands (lo-fi pixel art)
+    const sky = ["#141b38", "#1d2a52", "#283c6b", "#39527e", "#5b6d8f"];
+    sky.forEach((col, i) => {
+      g.fillStyle = col;
+      g.fillRect(0, i * 10, 96, 12);
+    });
+    // Crescent moon & stars
+    g.fillStyle = "#fde68a";
+    g.fillRect(72, 10, 8, 8);
+    g.fillStyle = "#1d2a52";
+    g.fillRect(75, 10, 6, 6);
+    g.fillStyle = "#fef9c3";
+    [[14, 8], [30, 14], [52, 7], [86, 22], [18, 24]].forEach(([x, y]) => g.fillRect(x, y, 2, 2));
+
+    // Street ground
+    g.fillStyle = "#262b38";
+    g.fillRect(0, 84, 96, 28);
+    g.fillStyle = "#374151";
+    g.fillRect(0, 84, 96, 3);
+
+    // Cozy shop building
+    g.fillStyle = "#3f2e26";
+    g.fillRect(14, 34, 68, 52);
+    // Slanted tile roof
+    g.fillStyle = "#1e293b";
+    g.fillRect(10, 26, 76, 10);
+    g.fillStyle = "#334155";
+    for (let x = 12; x < 84; x += 8) g.fillRect(x, 28, 5, 6);
+    g.fillStyle = "#0f172a";
+    g.fillRect(10, 35, 76, 2);
+
+    // Warm glowing window interior
+    g.fillStyle = "#f59e0b";
+    g.fillRect(20, 44, 56, 36);
+    g.fillStyle = "#fef3c7";
+    g.fillRect(24, 48, 48, 22);
+
+    // Noren curtains (3 red/indigo panels)
+    const noren = ["#b91c1c", "#991b1b", "#b91c1c"];
+    noren.forEach((col, i) => {
+      g.fillStyle = col;
+      g.fillRect(21 + i * 19, 44, 16, 16);
+      g.fillStyle = "#fef3c7";
+      g.fillRect(26 + i * 19, 49, 6, 5);
+    });
+
+    // Hanging red lantern
+    g.fillStyle = "#111";
+    g.fillRect(16, 37, 1, 6);
+    g.fillStyle = "#ef4444";
+    g.fillRect(13, 43, 7, 10);
+    g.fillStyle = "#fca5a5";
+    g.fillRect(15, 45, 3, 6);
+
+    // Counter & steaming ramen bowl
+    g.fillStyle = "#78350f";
+    g.fillRect(20, 72, 56, 14);
+    g.fillStyle = "#e11d48";
+    g.fillRect(42, 65, 14, 7);
+    g.fillStyle = "#fef08a";
+    g.fillRect(44, 63, 10, 3);
+    // Steam pixels
+    g.fillStyle = "#ffffff";
+    g.fillRect(46, 57, 2, 4);
+    g.fillRect(50, 55, 2, 5);
+
+    // Street puddles reflecting warm light
+    g.fillStyle = "rgba(251, 191, 36, 0.45)";
+    g.fillRect(24, 92, 44, 4);
+    g.fillRect(30, 99, 30, 3);
+    g.fillStyle = "rgba(239, 68, 68, 0.45)";
+    g.fillRect(13, 94, 8, 4);
+
+    // Crisp dark outline around shop
+    g.strokeStyle = "#0f172a";
+    g.lineWidth = 2;
+    g.strokeRect(14, 34, 68, 52);
+    return c;
+  }
+
+  function createScannedSketch() {
+    const c = document.createElement("canvas");
+    c.width = 160;
+    c.height = 188;
+    const g = c.getContext("2d");
+    g.strokeStyle = "#1d4ed8";
+    g.lineWidth = 3;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    // Rough hand-drawn storefront sketch
+    g.beginPath();
+    g.moveTo(22, 58); g.lineTo(138, 58); g.lineTo(132, 42); g.lineTo(28, 42); g.closePath();
+    g.moveTo(28, 58); g.lineTo(28, 144); g.lineTo(132, 144); g.lineTo(132, 58);
+    g.moveTo(38, 74); g.lineTo(122, 74);
+    // 3 curtain boxes
+    for (let i = 0; i < 3; i++) {
+      g.strokeRect(40 + i * 28, 74, 22, 26);
+    }
+    // Bowl
+    g.moveTo(64, 124); g.quadraticCurveTo(80, 140, 96, 124); g.closePath();
+    // Lantern
+    g.moveTo(24, 62); g.lineTo(24, 72);
+    g.stroke();
+    g.beginPath();
+    g.ellipse(24, 82, 7, 10, 0, 0, Math.PI * 2);
+    g.stroke();
+    return c;
+  }
+
+  /** Build a crisp Sobel edge-contour canvas from any source artwork (simulating the GLSL shader). */
+  function buildEdgeCanvas(src) {
+    const w = src.width;
+    const h = src.height;
+    const tmp = document.createElement("canvas");
+    tmp.width = w;
+    tmp.height = h;
+    const tctx = tmp.getContext("2d");
+    tctx.fillStyle = "#ffffff";
+    tctx.fillRect(0, 0, w, h);
+    tctx.drawImage(src, 0, 0);
+    const data = tctx.getImageData(0, 0, w, h).data;
+    const lum = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const o = i * 4;
+      lum[i] = (0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2]) / 255;
+    }
+    const out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    const octx = out.getContext("2d");
+    const outImg = octx.createImageData(w, h);
+    const od = outImg.data;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        const gx =
+          -lum[i - w - 1] + lum[i - w + 1] -
+          2 * lum[i - 1] + 2 * lum[i + 1] -
+          lum[i + w - 1] + lum[i + w + 1];
+        const gy =
+          -lum[i - w - 1] - 2 * lum[i - w] - lum[i - w + 1] +
+          lum[i + w - 1] + 2 * lum[i + w] + lum[i + w + 1];
+        const mag = Math.min(1, Math.hypot(gx, gy) * 1.4);
+        const o = i * 4;
+        if (mag > 0.16) {
+          od[o] = 13;
+          od[o + 1] = 148;
+          od[o + 2] = 136;
+          od[o + 3] = Math.round(Math.min(255, mag * 270));
+        } else {
+          od[o + 3] = 0;
+        }
+      }
+    }
+    octx.putImageData(outImg, 0, 0);
+    return out;
+  }
+
+  /* ---- Demo State ---- */
+  const ramenCanvas = createRamenPixelArt();
+  const sketchCanvas = createScannedSketch();
+  const edgeCache = new WeakMap();
+  function getEdges(c) {
+    if (!c) return null;
+    if (!edgeCache.has(c)) edgeCache.set(c, buildEdgeCanvas(c));
+    return edgeCache.get(c);
+  }
+
+  const state = {
+    mode: "desk",          // "desk" | "trace"
+    proposal: "A",         // "A" | "B" | "C"
+    handedness: "right",   // "right" | "left"
+    paperAngleDeg: 0,
+    transition: 0,         // 0 = desk, 1 = trace (animated)
+    versionHudOpen: false,
+    pickingTargetSheet: false,
+    traceTarget: "card3",  // "card3" | "sheet10"
+    activeVersionIndex: 2,
+    versions: [],
+    // Trace optical controls
+    blendMode: "multiply", // "ghost" | "multiply" | "edges"
+    imageOpacity: 0.55,
+    zoom: 1.0,             // 1.0 | 1.7
+    peeking: false,
+    // Traced strokes in normalized card canvas coords [0..1]
+    strokes: [],
+    drawingStroke: null,
+    // Simulated cursor (index fingertip)
+    pointer: { x: -999, y: -999, down: false, inside: false },
+    // Active dwell tracker
+    dwell: { id: null, startedAt: 0, duration: 1000, progress: 0 },
+    flashMsg: "",
+    flashUntil: 0,
+  };
+
+  function initVersions() {
+    state.versions = [
+      { index: 0, label: "EMPTY", canvas: null, pixelated: false, desc: "Initial blank state" },
+      { index: 1, label: "SCAN", canvas: sketchCanvas, pixelated: false, desc: "Blue ink scan" },
+      { index: 2, label: "PIXEL", canvas: ramenCanvas, pixelated: true, desc: '"cozy ramen shop"' },
+    ];
+    state.activeVersionIndex = 2;
+    state.strokes = [];
+    renderVersionSidebar();
+  }
+
+  function renderVersionSidebar() {
+    verCountLabel.textContent = `${state.versions.length} versions`;
+    simVerList.replaceChildren();
+    state.versions.forEach((v) => {
+      const li = document.createElement("li");
+      li.className = "ver-item" + (v.index === state.activeVersionIndex ? " active" : "");
+      const thumb = document.createElement("canvas");
+      thumb.className = "ver-swatch";
+      thumb.width = 24;
+      thumb.height = 24;
+      const tg = thumb.getContext("2d");
+      if (v.canvas) {
+        tg.fillStyle = "#f4f4f0";
+        tg.fillRect(0, 0, 24, 24);
+        tg.imageSmoothingEnabled = !v.pixelated;
+        tg.drawImage(v.canvas, 1, 1, 22, 22);
+      } else {
+        tg.fillStyle = "#f1f5f9";
+        tg.fillRect(0, 0, 24, 24);
+        tg.strokeStyle = "#94a3b8";
+        tg.setLineDash([2, 2]);
+        tg.strokeRect(3, 3, 18, 18);
+      }
+      const txt = document.createElement("span");
+      txt.textContent = `v${v.index} ${v.label}`;
+      const badge = document.createElement("span");
+      badge.className = "ver-badge";
+      badge.textContent = v.index === state.activeVersionIndex ? "ACTIVE" : v.desc;
+      li.append(thumb, txt, badge);
+      simVerList.appendChild(li);
+    });
+  }
+
+  function flash(msg) {
+    state.flashMsg = msg;
+    state.flashUntil = performance.now() + 2400;
+  }
+
+  function enterTraceMode(target = "card3") {
+    state.mode = "trace";
+    state.traceTarget = target;
+    state.versionHudOpen = false;
+    state.pickingTargetSheet = false;
+    state.dwell.id = null;
+    syncToolbarUi();
+    flash(target === "sheet10" ? "LUCIDA LOCKED TO FULL-LETTER SHEET #10" : "LUCIDA FULLSCREEN TRACE MODE");
+  }
+
+  function exitTraceMode(extractInk) {
+    if (extractInk && state.strokes.length > 0) {
+      const out = document.createElement("canvas");
+      out.width = 164;
+      out.height = 192;
+      const og = out.getContext("2d");
+      og.strokeStyle = "#111827";
+      og.lineWidth = 2.4;
+      og.lineCap = "round";
+      og.lineJoin = "round";
+      for (const st of state.strokes) {
+        if (st.length < 2) continue;
+        og.beginPath();
+        og.moveTo(st[0][0] * out.width, st[0][1] * out.height);
+        for (let i = 1; i < st.length; i++) og.lineTo(st[i][0] * out.width, st[i][1] * out.height);
+        og.stroke();
+      }
+      const nextIdx = state.versions.length;
+      state.versions.push({
+        index: nextIdx,
+        label: "TRACED",
+        canvas: out,
+        pixelated: false,
+        desc: `${state.strokes.length} strokes`,
+      });
+      state.activeVersionIndex = nextIdx;
+      renderVersionSidebar();
+      flash(`EXTRACTED INK → SAVED AS v${nextIdx} TRACED`);
+    } else if (extractInk) {
+      flash("NO NEW STROKES DRAWN — RETURNED TO DESK");
+    } else {
+      flash("RETURNED TO DESK MODE");
+    }
+    state.mode = "desk";
+    state.peeking = false;
+    state.dwell.id = null;
+    syncToolbarUi();
+  }
+
+  function syncToolbarUi() {
+    btnModeDesk.setAttribute("aria-pressed", String(state.mode === "desk"));
+    btnModeTrace.setAttribute("aria-pressed", String(state.mode === "trace"));
+    for (const [k, btn] of Object.entries(propBtns)) {
+      btn.setAttribute("aria-pressed", String(state.proposal === k));
+    }
+    handR.setAttribute("aria-pressed", String(state.handedness === "right"));
+    handL.setAttribute("aria-pressed", String(state.handedness === "left"));
+
+    stageModePill.textContent =
+      state.mode === "trace"
+        ? `TRACE MODE (LUCIDA) · ${state.traceTarget === "sheet10" ? "SHEET #10" : "CARD #3"}`
+        : "DESK MODE · 1280×720";
+    stageModePill.className = "mode-pill" + (state.mode === "trace" ? " trace" : "");
+
+    if (state.mode === "trace") {
+      stageHint.textContent = "Click & drag inside paper to trace ink · Hover Pillar-Rail beside paper for Peek / Opacity / Blend / Done";
+    } else if (state.pickingTargetSheet) {
+      stageHint.textContent = "Dwell 1.0 s on BLANK SHEET #10 (right) to project Card #3's artwork onto it!";
+    } else if (state.versionHudOpen) {
+      stageHint.textContent = "Finger left button! Dwell 1.0 s on any version tile, or dwell 1.0 s on ◎ TRACE";
+    } else if (state.proposal === "A") {
+      stageHint.textContent = "Proposal A: Hover Card #3's bottom-right Versions button (1.0 s) → then dwell ◎ TRACE";
+    } else if (state.proposal === "B") {
+      stageHint.textContent = "Proposal B: Hover Card #3's top-right Trace slot (1.0 s) for 1-step fullscreen Lucida";
+    } else {
+      stageHint.textContent = "Proposal C: Open Card #3 Versions (1.0 s) → dwell TRACE ONTO… → dwell Blank Sheet #10";
+    }
+
+    telMode.textContent = state.mode === "trace" ? "LUCIDA TRACE" : "DESK";
+    telBlend.textContent = state.blendMode.toUpperCase();
+    telOpacity.textContent = state.peeking ? "0% (PEEK)" : `${Math.round(state.imageOpacity * 100)}%`;
+    telZoom.textContent = `${state.zoom.toFixed(1)}×`;
+    telStrokes.textContent = String(state.strokes.length);
+  }
+
+  /* ---- Toolbar Bindings ---- */
+  btnModeDesk.addEventListener("click", () => exitTraceMode(false));
+  btnModeTrace.addEventListener("click", () => enterTraceMode(state.proposal === "C" ? "sheet10" : "card3"));
+  for (const [k, btn] of Object.entries(propBtns)) {
+    btn.addEventListener("click", () => {
+      state.proposal = k;
+      state.versionHudOpen = false;
+      state.pickingTargetSheet = false;
+      if (state.mode === "trace") state.traceTarget = k === "C" ? "sheet10" : "card3";
+      syncToolbarUi();
+    });
+  }
+  handR.addEventListener("click", () => { state.handedness = "right"; syncToolbarUi(); });
+  handL.addEventListener("click", () => { state.handedness = "left"; syncToolbarUi(); });
+  angleSlider.addEventListener("input", () => {
+    state.paperAngleDeg = +angleSlider.value;
+    angleVal.textContent = `${state.paperAngleDeg}°`;
+  });
+  btnClearInk.addEventListener("click", () => {
+    state.strokes = [];
+    syncToolbarUi();
+  });
+  btnResetSim.addEventListener("click", () => {
+    state.mode = "desk";
+    state.versionHudOpen = false;
+    state.pickingTargetSheet = false;
+    state.blendMode = "multiply";
+    state.imageOpacity = 0.55;
+    state.zoom = 1.0;
+    state.paperAngleDeg = 0;
+    angleSlider.value = "0";
+    angleVal.textContent = "0°";
+    initVersions();
+    syncToolbarUi();
+  });
+
+  /* ---- Geometry Helpers ---- */
+  function getDeskCardRect() {
+    // 4-up card sitting comfortably on desk (~226x301 px)
+    const cw = 226;
+    const ch = 301;
+    const cx = state.proposal === "C" ? 390 : 640;
+    const cy = 435;
+    return { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch, cx, cy };
+  }
+
+  function getDeskSheet10Rect() {
+    // Blank Full-Letter / Half-Letter sheet on right side of desk in Proposal C
+    const sw = 320;
+    const sh = 426;
+    const cx = 860;
+    const cy = 380;
+    return { x: cx - sw / 2, y: cy - sh / 2, w: sw, h: sh, cx, cy };
+  }
+
+  function getTracePaperRect() {
+    // Fullscreen Lucida: 94% height of 720px = 676px tall (3:4 portrait -> 507x676 px), scaled by zoom!
+    const baseH = 676;
+    const baseW = Math.round(baseH * 0.75);
+    const w = baseW * state.zoom;
+    const h = baseH * state.zoom;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy };
+  }
+
+  function canvasRectInCard(cardRect) {
+    // Mirrors CARD_CANVAS inside 24x32 grid: x: 3.92/24, y: 6.52/32, w: 16.16/24, h: 18.96/32
+    return {
+      x: cardRect.x + (3.92 / 24) * cardRect.w,
+      y: cardRect.y + (6.52 / 32) * cardRect.h,
+      w: (16.16 / 24) * cardRect.w,
+      h: (18.96 / 32) * cardRect.h,
+    };
+  }
+
+  function screenToPaperLocal(sx, sy, rect, angleRad) {
+    const dx = sx - rect.cx;
+    const dy = sy - rect.cy;
+    const c = Math.cos(-angleRad);
+    const s = Math.sin(-angleRad);
+    return [rect.cx + c * dx - s * dy, rect.cy + s * dx + c * dy];
+  }
+
+  /* ---- Build Interactive Hit Targets for Current Frame ---- */
+  function getHitTargets() {
+    const targets = [];
+    if (state.mode === "desk") {
+      const card = getDeskCardRect();
+      // Versions button (bottom-right: x 17.9..20.5, y 25.9..28.5)
+      const bx = card.x + (17.9 / 24) * card.w;
+      const by = card.y + (25.9 / 32) * card.h;
+      const bw = (2.6 / 24) * card.w;
+      const bh = (2.6 / 32) * card.h;
+      targets.push({
+        id: "btn:versions",
+        x: bx, y: by, w: bw, h: bh,
+        dwellMs: 1000,
+        label: state.versionHudOpen ? "CLOSE" : "VERSIONS",
+        onTrigger: () => {
+          state.versionHudOpen = !state.versionHudOpen;
+          state.pickingTargetSheet = false;
+          syncToolbarUi();
+        },
+      });
+
+      // Proposal B: Top-right quick Trace button (x 17.9..20.5, y 3.5..6.1)
+      if (state.proposal === "B" && !state.versionHudOpen) {
+        const tx = card.x + (17.9 / 24) * card.w;
+        const ty = card.y + (3.5 / 32) * card.h;
+        targets.push({
+          id: "btn:top-trace",
+          x: tx, y: ty, w: bw, h: bh,
+          dwellMs: 1000,
+          label: "TRACE",
+          onTrigger: () => enterTraceMode("card3"),
+        });
+      }
+
+      // Proposal C: Blank Sheet #10 target picker
+      if (state.proposal === "C" && state.pickingTargetSheet) {
+        const sh = getDeskSheet10Rect();
+        targets.push({
+          id: "sheet10:target",
+          x: sh.x, y: sh.y, w: sh.w, h: sh.h,
+          dwellMs: 1000,
+          label: "PROJECT ONTO #10",
+          onTrigger: () => enterTraceMode("sheet10"),
+        });
+      }
+
+      // Open Single-Handed Version HUD tiles + TRACE action dock
+      if (state.versionHudOpen) {
+        const hud = getVersionHudRect(card);
+        hud.tiles.forEach((t) => {
+          targets.push({
+            id: `ver:${t.versionIndex}`,
+            x: t.x, y: t.y, w: t.w, h: t.h,
+            dwellMs: 1000,
+            label: `v${t.versionIndex}`,
+            onTrigger: () => {
+              state.activeVersionIndex = t.versionIndex;
+              state.versionHudOpen = false;
+              renderVersionSidebar();
+              syncToolbarUi();
+              flash(`SELECTED v${t.versionIndex} ${state.versions[t.versionIndex].label}`);
+            },
+          });
+        });
+        // Trace action tile docked on the right side of Version HUD
+        targets.push({
+          id: "hud:trace",
+          x: hud.traceTile.x, y: hud.traceTile.y, w: hud.traceTile.w, h: hud.traceTile.h,
+          dwellMs: 1000,
+          label: state.proposal === "C" ? "TRACE ONTO…" : "TRACE",
+          onTrigger: () => {
+            if (state.proposal === "C") {
+              state.versionHudOpen = false;
+              state.pickingTargetSheet = true;
+              syncToolbarUi();
+              flash("DWELL ON BLANK SHEET #10 TO LAUNCH LUCIDA");
+            } else {
+              enterTraceMode("card3");
+            }
+          },
+        });
+      }
+      return targets;
+    }
+
+    // TRACE MODE: Pillar-Rail Hand HUD (non-dominant rail + upper action rail)
+    const rails = getPillarRails();
+    for (const item of rails.items) {
+      targets.push(item);
+    }
+    return targets;
+  }
+
+  function getVersionHudRect(card) {
+    const n = state.versions.length;
+    const tileW = 86;
+    const tileH = 98;
+    const gap = 8;
+    const traceW = 104;
+    const dividerGap = 18;
+    const padX = 14;
+    const headerH = 28;
+    const footerH = 22;
+    const contentW = n * tileW + (n - 1) * gap + dividerGap + traceW;
+    const hudW = contentW + padX * 2;
+    const hudH = headerH + tileH + footerH + 10;
+    const hudX = Math.max(16, Math.min(W - 16 - hudW, Math.round(card.cx - hudW / 2)));
+    const hudY = Math.max(16, Math.round(card.y - hudH - 18));
+    const tiles = [];
+    for (let i = 0; i < n; i++) {
+      tiles.push({
+        versionIndex: i,
+        x: hudX + padX + i * (tileW + gap),
+        y: hudY + headerH,
+        w: tileW,
+        h: tileH,
+      });
+    }
+    const traceTile = {
+      x: hudX + padX + n * tileW + (n - 1) * gap + dividerGap,
+      y: hudY + headerH,
+      w: traceW,
+      h: tileH,
+    };
+    return { hudX, hudY, hudW, hudH, tiles, traceTile };
+  }
+
+  function getPillarRails() {
+    // Non-dominant hand gets the primary optical controls; dominant hand's upper corner gets Commit/Exit (lower half is dead wrist zone)
+    const isRightHanded = state.handedness === "right";
+    const railW = 196;
+    const primaryX = isRightHanded ? 22 : W - 22 - railW;
+    const actionX = isRightHanded ? W - 22 - railW : 22;
+
+    const items = [
+      {
+        id: "trace:peek",
+        x: primaryX + 12, y: 66, w: railW - 24, h: 66,
+        dwellMs: 0, // Instant momentary hold!
+        kind: "peek",
+        title: "👁 PEEK PAPER",
+        sub: "Hold finger (0 ms)",
+      },
+      // Opacity presets (3 buttons, 400ms dwell)
+      ...[0.25, 0.55, 0.80].map((op, i) => ({
+        id: `trace:op:${op}`,
+        x: primaryX + 12 + i * 59, y: 168, w: 54, h: 48,
+        dwellMs: 400,
+        kind: "opacity",
+        value: op,
+        title: `${Math.round(op * 100)}%`,
+        onTrigger: () => {
+          state.imageOpacity = op;
+          syncToolbarUi();
+          flash(`REFERENCE OPACITY → ${Math.round(op * 100)}%`);
+        },
+      })),
+      // Blend mode cycle (400ms dwell)
+      {
+        id: "trace:blend",
+        x: primaryX + 12, y: 244, w: railW - 24, h: 62,
+        dwellMs: 400,
+        kind: "blend",
+        title: `BLEND: ${state.blendMode.toUpperCase()}`,
+        sub: "Ghost · Multiply · Edges",
+        onTrigger: () => {
+          const order = ["multiply", "edges", "ghost"];
+          state.blendMode = order[(order.indexOf(state.blendMode) + 1) % order.length];
+          syncToolbarUi();
+          flash(`BLEND MODE → ${state.blendMode.toUpperCase()}`);
+        },
+      },
+      // Zoom toggle (400ms dwell)
+      {
+        id: "trace:zoom",
+        x: primaryX + 12, y: 322, w: railW - 24, h: 62,
+        dwellMs: 400,
+        kind: "zoom",
+        title: state.zoom > 1.2 ? "ZOOM: 1.7× DETAIL" : "ZOOM: 1.0× FIT",
+        sub: "Dwell 400 ms to toggle",
+        onTrigger: () => {
+          state.zoom = state.zoom > 1.2 ? 1.0 : 1.7;
+          syncToolbarUi();
+          flash(state.zoom > 1.2 ? "DETAIL ZOOM 1.7×" : "FIT CARD 1.0×");
+        },
+      },
+      // Version stepper prev / next (400ms dwell)
+      {
+        id: "trace:prev-ver",
+        x: primaryX + 12, y: 422, w: 82, h: 48,
+        dwellMs: 400,
+        kind: "ver",
+        title: "◀ PREV",
+        onTrigger: () => {
+          state.activeVersionIndex = (state.activeVersionIndex - 1 + state.versions.length) % state.versions.length;
+          renderVersionSidebar();
+          syncToolbarUi();
+          flash(`REFERENCE → v${state.activeVersionIndex} ${state.versions[state.activeVersionIndex].label}`);
+        },
+      },
+      {
+        id: "trace:next-ver",
+        x: primaryX + 102, y: 422, w: 82, h: 48,
+        dwellMs: 400,
+        kind: "ver",
+        title: "NEXT ▶",
+        onTrigger: () => {
+          state.activeVersionIndex = (state.activeVersionIndex + 1) % state.versions.length;
+          renderVersionSidebar();
+          syncToolbarUi();
+          flash(`REFERENCE → v${state.activeVersionIndex} ${state.versions[state.activeVersionIndex].label}`);
+        },
+      },
+      // Upper Action Rail (1000ms committed actions, well above resting wrist dead zone)
+      {
+        id: "trace:done",
+        x: actionX + 12, y: 66, w: railW - 24, h: 68,
+        dwellMs: 1000,
+        kind: "done",
+        title: "✓ DONE & EXTRACT",
+        sub: "Dwell 1.0 s → save ink",
+        onTrigger: () => exitTraceMode(true),
+      },
+      {
+        id: "trace:exit",
+        x: actionX + 12, y: 146, w: railW - 24, h: 52,
+        dwellMs: 1000,
+        kind: "exit",
+        title: "✕ EXIT TO DESK",
+        sub: "Dwell 1.0 s",
+        onTrigger: () => exitTraceMode(false),
+      },
+    ];
+    return { primaryX, actionX, railW, isRightHanded, items };
+  }
+
+  /* ---- Pointer Events (Simulated Finger + Pen Tracing) ---- */
+  function canvasCoords(e) {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
+  }
+
+  canvas.addEventListener("pointermove", (e) => {
+    const [x, y] = canvasCoords(e);
+    state.pointer.x = x;
+    state.pointer.y = y;
+    state.pointer.inside = true;
+    if (state.pointer.down && state.drawingStroke && state.mode === "trace") {
+      const paper = getTracePaperRect();
+      const rad = (state.paperAngleDeg * Math.PI) / 180;
+      const [lx, ly] = screenToPaperLocal(x, y, paper, rad);
+      const area = canvasRectInCard(paper);
+      const nx = (lx - area.x) / area.w;
+      const ny = (ly - area.y) / area.h;
+      if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+        state.drawingStroke.push([nx, ny]);
+      }
+    }
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const [x, y] = canvasCoords(e);
+    state.pointer.x = x;
+    state.pointer.y = y;
+    state.pointer.down = true;
+    if (state.mode === "trace") {
+      const paper = getTracePaperRect();
+      const rad = (state.paperAngleDeg * Math.PI) / 180;
+      const [lx, ly] = screenToPaperLocal(x, y, paper, rad);
+      const area = canvasRectInCard(paper);
+      const nx = (lx - area.x) / area.w;
+      const ny = (ly - area.y) / area.h;
+      if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+        state.drawingStroke = [[nx, ny]];
+        state.strokes.push(state.drawingStroke);
+        syncToolbarUi();
+      }
+    }
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.pointer.down = false;
+    state.drawingStroke = null;
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    state.pointer.inside = false;
+    state.peeking = false;
+    state.dwell.id = null;
+    state.dwell.progress = 0;
+  });
+
+  /* ---- Drawing Helpers ---- */
+  function drawCardFrame(rect, label, isBlankSheet, showTopTraceSlot, mutedButtons) {
+    // Paper body
+    ctx.fillStyle = "#fafaf7";
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+    // 2-track complementary border illusion
+    const bw = (2 / 24) * rect.w;
+    ctx.strokeStyle = "#141414";
+    ctx.lineWidth = Math.max(2, bw * 0.65);
+    ctx.setLineDash([Math.max(4, bw * 0.9), Math.max(3, bw * 0.7)]);
+    ctx.strokeRect(rect.x + bw * 0.5, rect.y + bw * 0.5, rect.w - bw, rect.h - bw);
+    ctx.setLineDash([]);
+
+    // Inner safe border
+    const sx = rect.x + (3.5 / 24) * rect.w;
+    const sy = rect.y + (3.5 / 32) * rect.h;
+    const sw = (17 / 24) * rect.w;
+    const sh = (25 / 32) * rect.h;
+    ctx.strokeStyle = "#d4d4ce";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx, sy, sw, sh);
+
+    if (!isBlankSheet) {
+      // Top-left ink swatch
+      const scx = rect.x + (4.8 / 24) * rect.w;
+      const scy = rect.y + (4.8 / 32) * rect.h;
+      const sr = (0.78 / 24) * rect.w;
+      ctx.fillStyle = "#1d4ed8";
+      ctx.beginPath();
+      ctx.arc(scx, scy, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#111";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Top-right Trace slot (Proposal B)
+      if (showTopTraceSlot) {
+        const tx = rect.x + (17.9 / 24) * rect.w;
+        const ty = rect.y + (3.5 / 32) * rect.h;
+        const ts = (2.6 / 24) * rect.w;
+        ctx.fillStyle = "rgba(45, 212, 191, 0.22)";
+        ctx.fillRect(tx, ty, ts, ts);
+        ctx.strokeStyle = "#0d9488";
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(tx, ty, ts, ts);
+        // Loupe/Maximize glyph
+        ctx.beginPath();
+        ctx.arc(tx + ts * 0.5, ty + ts * 0.5, ts * 0.24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Bottom 5 square buttons
+      const btnXs = [3.5, 6.1, 8.7, 11.3, 17.9];
+      const btnLabels = ["S", "P", "Z", "R", "V"];
+      const bs = (2.6 / 24) * rect.w;
+      const by = rect.y + (25.9 / 32) * rect.h;
+      btnXs.forEach((gx, idx) => {
+        const bx = rect.x + (gx / 24) * rect.w;
+        ctx.fillStyle = mutedButtons
+          ? "rgba(148, 163, 184, 0.14)"
+          : idx === 4
+            ? "rgba(45, 212, 191, 0.2)"
+            : "rgba(0, 180, 255, 0.08)";
+        ctx.fillRect(bx, by, bs, bs);
+        ctx.strokeStyle = mutedButtons
+          ? "rgba(148, 163, 184, 0.45)"
+          : idx === 4
+            ? "#0d9488"
+            : "rgba(0, 180, 255, 0.55)";
+        ctx.lineWidth = idx === 4 && !mutedButtons ? 1.8 : 1.1;
+        ctx.strokeRect(bx, by, bs, bs);
+        ctx.fillStyle = mutedButtons ? "#94a3b8" : idx === 4 ? "#0f766e" : "#334155";
+        ctx.font = `bold ${Math.max(9, Math.round(bs * 0.42))}px monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(btnLabels[idx], bx + bs / 2, by + bs / 2 + 1);
+      });
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+    }
+
+    // Label pill above card in Desk Mode
+    if (label) {
+      ctx.font = "bold 11px monospace";
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = "rgba(13, 17, 23, 0.88)";
+      ctx.fillRect(rect.x, rect.y - 20, tw + 12, 17);
+      ctx.fillStyle = "#5eead4";
+      ctx.fillText(label, rect.x + 6, rect.y - 7);
+    }
+  }
+
+  function drawTracedStrokes(area) {
+    if (state.strokes.length === 0) return;
+    ctx.save();
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = Math.max(1.8, area.w * 0.0085);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const st of state.strokes) {
+      if (st.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(area.x + st[0][0] * area.w, area.y + st[0][1] * area.h);
+      for (let i = 1; i < st.length; i++) {
+        ctx.lineTo(area.x + st[i][0] * area.w, area.y + st[i][1] * area.h);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawDwellRing(cx, cy, r, progress, color = "#2dd4bf") {
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 14, 20, 0.72)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    ctx.font = "bold 10px monospace";
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${Math.round(progress * 100)}%`, cx, cy + 1);
+    ctx.restore();
+  }
+
+  /* ---- Render Desk Mode ---- */
+  function drawDeskMode() {
+    // Subtle desk wood/mat surface
+    ctx.fillStyle = "#1c1f26";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(255,255,255,0.035)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Card #3
+    const card = getDeskCardRect();
+    const activeVer = state.versions[state.activeVersionIndex];
+    const pill = `#3 · v${activeVer.index}/${state.versions.length - 1} ${activeVer.label}`;
+    drawCardFrame(card, pill, false, state.proposal === "B", false);
+
+    // Draw Card #3 active version content (or live ink if empty)
+    const area = canvasRectInCard(card);
+    if (activeVer.canvas) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = !activeVer.pixelated;
+      ctx.drawImage(activeVer.canvas, area.x, area.y, area.w, area.h);
+      ctx.restore();
+    } else {
+      drawTracedStrokes(area);
+      if (state.strokes.length === 0) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("(empty · live ink)", area.x + area.w / 2, area.y + area.h / 2);
+        ctx.textAlign = "left";
+      }
+    }
+
+    // Proposal C: Blank Full-Letter Sheet #10 on right
+    if (state.proposal === "C") {
+      const sh = getDeskSheet10Rect();
+      drawCardFrame(sh, "#10 · BLANK FULL-LETTER SHEET", true, false, true);
+      const sArea = canvasRectInCard(sh);
+      drawTracedStrokes(sArea);
+      if (state.pickingTargetSheet) {
+        ctx.save();
+        ctx.fillStyle = "rgba(45, 212, 191, 0.14)";
+        ctx.fillRect(sh.x, sh.y, sh.w, sh.h);
+        ctx.strokeStyle = "#2dd4bf";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 5]);
+        ctx.strokeRect(sh.x, sh.y, sh.w, sh.h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#0d1117";
+        ctx.fillRect(sh.cx - 102, sh.cy - 18, 204, 36);
+        ctx.strokeStyle = "#2dd4bf";
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(sh.cx - 102, sh.cy - 18, 204, 36);
+        ctx.fillStyle = "#ccfbf1";
+        ctx.font = "bold 11px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("DWELL 1s TO TRACE HERE", sh.cx, sh.cy + 4);
+        ctx.restore();
+      }
+    }
+
+    // Version HUD Overlay (Proposal A / C)
+    if (state.versionHudOpen) {
+      const hud = getVersionHudRect(card);
+      ctx.save();
+      ctx.fillStyle = "rgba(12, 14, 18, 0.94)";
+      ctx.fillRect(hud.hudX, hud.hudY, hud.hudW, hud.hudH);
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(hud.hudX, hud.hudY, hud.hudW, hud.hudH);
+
+      ctx.font = "bold 12px monospace";
+      ctx.fillStyle = "#2dd4bf";
+      ctx.fillText(`CARD #3 · VERSIONS (${state.versions.length})`, hud.hudX + 12, hud.hudY + 19);
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.font = "11px monospace";
+      const rightHint = "SINGLE-HANDED · DWELL 1.0s";
+      ctx.fillText(rightHint, hud.hudX + hud.hudW - 12 - ctx.measureText(rightHint).width, hud.hudY + 19);
+
+      // Version tiles
+      hud.tiles.forEach((t) => {
+        const v = state.versions[t.versionIndex];
+        const isCurrent = t.versionIndex === state.activeVersionIndex;
+        const isHov = state.dwell.id === `ver:${t.versionIndex}`;
+        ctx.fillStyle = isHov ? "rgba(45, 212, 191, 0.24)" : isCurrent ? "rgba(56, 189, 248, 0.14)" : "rgba(255,255,255,0.05)";
+        ctx.fillRect(t.x, t.y, t.w, t.h);
+        ctx.strokeStyle = isHov ? "#2dd4bf" : isCurrent ? "#38bdf8" : "rgba(255,255,255,0.2)";
+        ctx.lineWidth = isHov ? 2.4 : isCurrent ? 1.8 : 1;
+        ctx.strokeRect(t.x, t.y, t.w, t.h);
+
+        const tx = t.x + 5, ty = t.y + 5, tw = t.w - 10, th = t.h - 24;
+        if (v.canvas) {
+          ctx.fillStyle = "#f4f4f0";
+          ctx.fillRect(tx, ty, tw, th);
+          ctx.imageSmoothingEnabled = !v.pixelated;
+          ctx.drawImage(v.canvas, tx + 3, ty + 3, tw - 6, th - 6);
+        } else {
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillRect(tx, ty, tw, th);
+          ctx.strokeStyle = "rgba(255,255,255,0.35)";
+          ctx.setLineDash([3, 3]);
+          ctx.strokeRect(tx + 4, ty + 4, tw - 8, th - 8);
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "bold 10px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("EMPTY", tx + tw / 2, ty + th / 2 + 3);
+        }
+        ctx.textAlign = "center";
+        ctx.fillStyle = isHov ? "#fff" : "#cbd5e1";
+        ctx.font = "bold 10px monospace";
+        ctx.fillText(`v${v.index} ${v.label}`, t.x + t.w / 2, t.y + t.h - 6);
+        ctx.textAlign = "left";
+
+        if (isHov) drawDwellRing(tx + tw / 2, ty + th / 2, 16, state.dwell.progress);
+      });
+
+      // Divider + ◎ TRACE dock tile
+      const tt = hud.traceTile;
+      const isTraceHov = state.dwell.id === "hud:trace";
+      ctx.strokeStyle = "#334155";
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(tt.x - 9, tt.y); ctx.lineTo(tt.x - 9, tt.y + tt.h); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = isTraceHov ? "rgba(45, 212, 191, 0.34)" : "rgba(13, 148, 136, 0.26)";
+      ctx.fillRect(tt.x, tt.y, tt.w, tt.h);
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.lineWidth = isTraceHov ? 2.8 : 2;
+      ctx.strokeRect(tt.x, tt.y, tt.w, tt.h);
+
+      ctx.strokeStyle = "#5eead4";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(tt.x + tt.w / 2, tt.y + 34, 13, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#2dd4bf";
+      ctx.beginPath(); ctx.arc(tt.x + tt.w / 2, tt.y + 34, 4, 0, Math.PI * 2); ctx.fill();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ccfbf1";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText(state.proposal === "C" ? "TRACE ONTO…" : `TRACE v${state.activeVersionIndex}`, tt.x + tt.w / 2, tt.y + 68);
+      ctx.fillStyle = "#5eead4";
+      ctx.font = "10px monospace";
+      ctx.fillText("FULLSCREEN", tt.x + tt.w / 2, tt.y + 84);
+      ctx.textAlign = "left";
+
+      if (isTraceHov) drawDwellRing(tt.x + tt.w / 2, tt.y + 38, 18, state.dwell.progress);
+
+      // Footer
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
+      ctx.font = "11px monospace";
+      ctx.fillText("Dwell 1.0s on any version to switch, or dwell on TRACE for fullscreen Camera Lucida.", hud.hudX + 12, hud.hudY + hud.hudH - 8);
+      ctx.restore();
+    }
+
+    // Active dwell feedback on card buttons / sheet
+    if (state.dwell.id === "btn:versions" || state.dwell.id === "btn:top-trace") {
+      const target = getHitTargets().find((t) => t.id === state.dwell.id);
+      if (target) drawDwellRing(target.x + target.w / 2, target.y + target.h / 2, 16, state.dwell.progress);
+    } else if (state.dwell.id === "sheet10:target") {
+      const sh = getDeskSheet10Rect();
+      drawDwellRing(sh.cx, sh.cy - 44, 22, state.dwell.progress);
+    }
+
+    stageZoomStat.textContent = `Card: ${card.w}×${card.h} px (${((card.w * card.h) / (W * H) * 100).toFixed(1)}% canvas)`;
+    telArea.textContent = `${card.w} × ${card.h} px`;
+  }
+
+  /* ---- Render Fullscreen Lucida Trace Mode ---- */
+  function drawTraceMode() {
+    // Dark Lucida void (widescreen pillarboxes host the hand HUD!)
+    ctx.fillStyle = "#111317";
+    ctx.fillRect(0, 0, W, H);
+
+    const paper = getTracePaperRect();
+    const rad = (state.paperAngleDeg * Math.PI) / 180;
+    const area = canvasRectInCard(paper);
+    const activeVer = state.versions[state.activeVersionIndex];
+    const refCanvas = activeVer.canvas ?? ramenCanvas;
+
+    // Draw paper-locked rectified view (rotates 1:1 with physical sheet!)
+    ctx.save();
+    ctx.translate(paper.cx, paper.cy);
+    ctx.rotate(rad);
+    ctx.translate(-paper.cx, -paper.cy);
+
+    drawCardFrame(paper, null, state.traceTarget === "sheet10", false, true);
+
+    // Subtle paper grain / lighting gradient simulating live camera paper feed
+    const paperGrad = ctx.createLinearGradient(area.x, area.y, area.x + area.w, area.y + area.h);
+    paperGrad.addColorStop(0, "#fdfdf9");
+    paperGrad.addColorStop(1, "#f1f0e8");
+    ctx.fillStyle = paperGrad;
+    ctx.fillRect(area.x, area.y, area.w, area.h);
+
+    // Composite reference imagery according to Blend Mode & Opacity (or 0 when Peeking!)
+    const effOpacity = state.peeking ? 0 : state.imageOpacity;
+    if (refCanvas && effOpacity > 0.005) {
+      ctx.save();
+      ctx.globalAlpha = effOpacity;
+      ctx.imageSmoothingEnabled = !activeVer.pixelated;
+      if (state.blendMode === "multiply") {
+        ctx.globalCompositeOperation = "multiply";
+        ctx.drawImage(refCanvas, area.x, area.y, area.w, area.h);
+      } else if (state.blendMode === "edges") {
+        const edges = getEdges(refCanvas);
+        if (edges) ctx.drawImage(edges, area.x, area.y, area.w, area.h);
+      } else {
+        // Classic Lucida ghost alpha blend
+        ctx.drawImage(refCanvas, area.x, area.y, area.w, area.h);
+      }
+      ctx.restore();
+    }
+
+    // Physical pen ink traced by the user (always stays crisp in Multiply / Edges!)
+    drawTracedStrokes(area);
+
+    // Subtle canvas perimeter guide
+    ctx.strokeStyle = state.peeking ? "rgba(59, 130, 246, 0.7)" : "rgba(13, 148, 136, 0.45)";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(area.x, area.y, area.w, area.h);
+    ctx.setLineDash([]);
+
+    ctx.restore();
+
+    // ---- Pillar-Rail Hand HUD (left & right widescreen margins — 0 px overlap on paper!) ----
+    const rails = getPillarRails();
+    const { primaryX, actionX, railW, isRightHanded } = rails;
+
+    // Left / Right Rail Containers
+    ctx.save();
+    ctx.fillStyle = "rgba(13, 17, 23, 0.88)";
+    ctx.strokeStyle = "rgba(45, 212, 191, 0.45)";
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(primaryX, 20, railW, 470);
+    ctx.strokeRect(primaryX, 20, railW, 470);
+
+    ctx.font = "bold 11px monospace";
+    ctx.fillStyle = "#2dd4bf";
+    ctx.fillText(isRightHanded ? "LEFT HAND RAIL" : "RIGHT HAND RAIL", primaryX + 12, 42);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "10px monospace";
+    ctx.fillText("Optical Trace Controls", primaryX + 12, 56);
+
+    // Opacity section label
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText("REFERENCE OPACITY (400ms)", primaryX + 12, 158);
+    // Version stepper section label
+    ctx.fillText(`REF VERSION: v${activeVer.index} ${activeVer.label}`, primaryX + 12, 412);
+
+    // Action Rail (upper corner, leaving lower half as dead resting-wrist zone!)
+    ctx.fillStyle = "rgba(13, 17, 23, 0.88)";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.fillRect(actionX, 20, railW, 196);
+    ctx.strokeRect(actionX, 20, railW, 196);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "bold 11px monospace";
+    ctx.fillText("COMMIT / EXIT (1.0s)", actionX + 12, 42);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "10px monospace";
+    ctx.fillText("Out of drawing wrist path", actionX + 12, 56);
+
+    // Draw Dead Wrist Zone indicator in lower dominant corner
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(actionX, 236, railW, 460);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(148, 163, 184, 0.42)";
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("WRIST DEAD ZONE", actionX + railW / 2, 456);
+    ctx.font = "10px monospace";
+    ctx.fillText("(no accidental triggers)", actionX + railW / 2, 474);
+    ctx.textAlign = "left";
+
+    // Draw each interactive Pillar-Rail item
+    for (const item of rails.items) {
+      const isHov = state.dwell.id === item.id || (item.kind === "peek" && state.peeking);
+      const isSelected = item.kind === "opacity" && Math.abs(state.imageOpacity - item.value) < 0.02;
+
+      if (item.kind === "peek") {
+        ctx.fillStyle = state.peeking ? "rgba(37, 99, 235, 0.55)" : "rgba(30, 58, 138, 0.38)";
+        ctx.strokeStyle = state.peeking ? "#93c5fd" : "#3b82f6";
+      } else if (item.kind === "done") {
+        ctx.fillStyle = isHov ? "rgba(16, 185, 129, 0.36)" : "rgba(6, 78, 59, 0.55)";
+        ctx.strokeStyle = "#34d399";
+      } else if (item.kind === "exit") {
+        ctx.fillStyle = isHov ? "rgba(220, 38, 38, 0.36)" : "rgba(69, 26, 26, 0.5)";
+        ctx.strokeStyle = "#f87171";
+      } else {
+        ctx.fillStyle = isHov ? "rgba(45, 212, 191, 0.28)" : isSelected ? "rgba(13, 148, 136, 0.32)" : "rgba(30, 41, 59, 0.65)";
+        ctx.strokeStyle = isHov || isSelected ? "#2dd4bf" : "#475569";
+      }
+      ctx.lineWidth = isHov || isSelected ? 2 : 1.2;
+      ctx.fillRect(item.x, item.y, item.w, item.h);
+      ctx.strokeRect(item.x, item.y, item.w, item.h);
+
+      // Dwell fill bar at bottom of tile
+      if (state.dwell.id === item.id && item.dwellMs > 0) {
+        ctx.fillStyle = item.kind === "done" ? "#34d399" : item.kind === "exit" ? "#f87171" : "#2dd4bf";
+        ctx.fillRect(item.x + 2, item.y + item.h - 5, (item.w - 4) * state.dwell.progress, 3);
+      }
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 11.5px monospace";
+      ctx.fillText(item.title, item.x + item.w / 2, item.sub ? item.y + item.h * 0.44 : item.y + item.h * 0.56);
+      if (item.sub) {
+        ctx.fillStyle = "rgba(226, 232, 240, 0.72)";
+        ctx.font = "10px monospace";
+        ctx.fillText(item.sub, item.x + item.w / 2, item.y + item.h * 0.74);
+      }
+      ctx.textAlign = "left";
+
+      if (state.dwell.id === item.id && item.dwellMs >= 400) {
+        const ringCol = item.kind === "done" ? "#34d399" : item.kind === "exit" ? "#f87171" : "#2dd4bf";
+        drawDwellRing(item.x + item.w - 20, item.y + 20, 13, state.dwell.progress, ringCol);
+      }
+    }
+
+    // Minimal top-center badge when Peeking
+    if (state.peeking) {
+      ctx.fillStyle = "rgba(37, 99, 235, 0.92)";
+      ctx.fillRect(W / 2 - 110, 12, 220, 24);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("👁 PEEKING RAW PAPER (0% REF)", W / 2, 28);
+      ctx.textAlign = "left";
+    }
+
+    ctx.restore();
+
+    const visW = Math.round(paper.w);
+    const visH = Math.round(paper.h);
+    stageZoomStat.textContent = `Paper: ${visW}×${visH} px (${Math.round((visH / H) * 100)}% height · ${state.zoom.toFixed(1)}×)`;
+    telArea.textContent = `${visW} × ${visH} px (${(visW * visH / (226 * 301)).toFixed(1)}× desk)`;
+  }
+
+  /* ---- Frame Loop & Dwell Controller ---- */
+  function step(now) {
+    const targets = getHitTargets();
+    let hit = null;
+    if (state.pointer.inside && !state.pointer.down) {
+      for (const t of targets) {
+        if (
+          state.pointer.x >= t.x &&
+          state.pointer.x <= t.x + t.w &&
+          state.pointer.y >= t.y &&
+          state.pointer.y <= t.y + t.h
+        ) {
+          hit = t;
+          break;
+        }
+      }
+    }
+
+    // Momentary Peek handling (0 ms hold)
+    const nowPeeking = Boolean(hit && hit.kind === "peek");
+    if (nowPeeking !== state.peeking) {
+      state.peeking = nowPeeking;
+      syncToolbarUi();
+    }
+
+    if (hit && hit.dwellMs > 0) {
+      if (state.dwell.id !== hit.id) {
+        state.dwell.id = hit.id;
+        state.dwell.startedAt = now;
+        state.dwell.duration = hit.dwellMs;
+        state.dwell.progress = 0;
+      } else {
+        const elapsed = now - state.dwell.startedAt;
+        state.dwell.progress = Math.min(1, elapsed / hit.dwellMs);
+        if (elapsed >= hit.dwellMs) {
+          const fn = hit.onTrigger;
+          state.dwell.id = null;
+          state.dwell.progress = 0;
+          if (fn) fn();
+        }
+      }
+    } else {
+      state.dwell.id = null;
+      state.dwell.progress = 0;
+    }
+
+    // Draw active mode
+    if (state.mode === "desk") drawDeskMode();
+    else drawTraceMode();
+
+    // Draw simulated fingertip reticle (cyan) or pen tip (when dragging inside paper)
+    if (state.pointer.inside) {
+      ctx.save();
+      const col = state.pointer.down && state.mode === "trace" ? "#111827" : state.dwell.id ? "#2dd4bf" : "#38bdf8";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(state.pointer.x, state.pointer.y, state.pointer.down ? 5 : 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(state.pointer.x, state.pointer.y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Toast flash banner
+    if (state.flashMsg && now < state.flashUntil) {
+      ctx.save();
+      ctx.font = "bold 12px monospace";
+      const tw = ctx.measureText(state.flashMsg).width;
+      const bw = tw + 24;
+      ctx.fillStyle = "rgba(13, 17, 23, 0.94)";
+      ctx.fillRect((W - bw) / 2, H - 44, bw, 28);
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect((W - bw) / 2, H - 44, bw, 28);
+      ctx.fillStyle = "#ccfbf1";
+      ctx.textAlign = "center";
+      ctx.fillText(state.flashMsg, W / 2, H - 26);
+      ctx.restore();
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  initVersions();
+  syncToolbarUi();
+  requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>

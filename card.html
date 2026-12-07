@@ -76,6 +76,11 @@
         width: 100%;
         height: auto;
       }
+      #traceView {
+        display: none;
+        width: 100%;
+        height: 100%;
+      }
       #overlay {
         position: absolute;
         inset: 0;
@@ -83,6 +88,40 @@
         height: 100%;
         display: block;
         pointer-events: none;
+      }
+      body.trace-mode {
+        padding: 0;
+        height: 100dvh;
+        overflow: hidden;
+        background: #141416;
+      }
+      body.trace-mode .toolbar,
+      body.trace-mode #stats,
+      body.trace-mode .sidebar,
+      body.trace-mode .stage-head,
+      body.trace-mode #bgView {
+        display: none;
+      }
+      body.trace-mode #main {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+      }
+      body.trace-mode .stage-wrap {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        box-shadow: none;
+      }
+      body.trace-mode .stage-stack {
+        width: 100%;
+        height: 100%;
+      }
+      body.trace-mode #traceView {
+        display: block;
+      }
+      body.trace-mode #overlay {
+        pointer-events: auto;
       }
       .sidebar {
         display: flex;
@@ -310,6 +349,7 @@
         </div>
         <div class="stage-stack">
           <canvas id="bgView" width="1280" height="720"></canvas>
+          <canvas id="traceView" width="1280" height="720"></canvas>
           <canvas id="overlay" width="1280" height="720"></canvas>
         </div>
       </div>

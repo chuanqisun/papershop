@@ -17,7 +17,10 @@ export const SCALE_MIN = 0.25;
 export const SCALE_REF_DIST_MM = 60;
 /** Solo-hold duration (ms) without a second finger required to reset scale to 1.00x. */
 export const SCALE_RESET_MS = 1000;
-const SCALE_RELEASE_GRACE_MS = 180;
+/** Brief grace (ms) when a finger visibly moves off the Scale button before confirming. */
+const SCALE_RELEASE_GRACE_MS = 90;
+/** Grace (ms) when all hands drop out (e.g. lifted out of view or 1-2 frame MediaPipe blink). */
+const SCALE_HAND_LOST_GRACE_MS = 140;
 const SCALE_CARD_LOST_MS = 450;
 const SCALE_EMA_ALPHA = 0.35;
 
@@ -105,7 +108,7 @@ export function updateScaleSession(
     session.lastHoveredMs = nowMs;
   }
 
-  // Disambiguate the holding index finger (on/nearest Scale button) from any other hand's index finger.
+  // Disambiguate the holding index finger (strictly on the Scale button) from any other hand's index finger.
   let holdingIdx = -1;
   let bestHoldDist2 = Number.POSITIVE_INFINITY;
   if (Hinv) {
@@ -125,23 +128,11 @@ export function updateScaleSession(
       }
     }
   }
-  // Fallback during brief flicker grace window: treat a fingertip very close (<24 mm) to button center as the anchor.
-  if (holdingIdx === -1 && session.buttonCenterMm && hands.length > 0) {
-    let bestMm = 24;
-    for (let i = 0; i < hands.length; i++) {
-      const mm = rawPixelToDeskMm(view, cam, hands[i].indexTip.x, hands[i].indexTip.y);
-      if (!mm) continue;
-      const d = Math.hypot(mm[0] - session.buttonCenterMm[0], mm[1] - session.buttonCenterMm[1]);
-      if (d < bestMm) {
-        bestMm = d;
-        holdingIdx = i;
-      }
-    }
-  }
 
-  // Pick another hand's index fingertip as the distance controller.
+  // Only update scale while the holding finger is actively on the Scale button;
+  // the instant the finger leaves the button, freeze `currentScale` so lifting/pulling away never corrupts it.
   let otherTipMm: [number, number] | null = null;
-  if (session.buttonCenterMm && hands.length >= 2) {
+  if (stillOnScale && holdingIdx !== -1 && session.buttonCenterMm && hands.length >= 2) {
     for (let i = 0; i < hands.length; i++) {
       if (i === holdingIdx) continue;
       const mm = rawPixelToDeskMm(view, cam, hands[i].indexTip.x, hands[i].indexTip.y);
@@ -153,7 +144,7 @@ export function updateScaleSession(
   }
 
   let justReset = false;
-  if (otherTipMm && session.buttonCenterMm) {
+  if (stillOnScale && holdingIdx !== -1 && otherTipMm && session.buttonCenterMm) {
     const distMm = Math.hypot(otherTipMm[0] - session.buttonCenterMm[0], otherTipMm[1] - session.buttonCenterMm[1]);
     const target = distanceMmToScale(distMm, refDistMm);
     session.hadOtherFinger = true;
@@ -166,7 +157,7 @@ export function updateScaleSession(
   } else {
     session.otherTipMm = null;
     session.distanceMm = null;
-    if (!session.hadOtherFinger && !session.resetTriggered) {
+    if (stillOnScale && !session.hadOtherFinger && !session.resetTriggered) {
       const elapsed = Math.max(0, nowMs - session.startedAtMs);
       session.resetProgress = Math.min(1, elapsed / Math.max(1, resetMs));
       if (elapsed >= resetMs) {
@@ -178,8 +169,15 @@ export function updateScaleSession(
     }
   }
 
+  // Confirm scaling cleanly as soon as the holding hand leaves the Scale button:
+  // - If hands are visible (or marker is visible) and not on Scale beyond SCALE_RELEASE_GRACE_MS -> confirm.
+  // - If all hands disappeared from the camera beyond SCALE_HAND_LOST_GRACE_MS -> confirm even if marker flickered.
+  // - If the card itself is lost beyond SCALE_CARD_LOST_MS -> confirm.
+  const offButtonMs = nowMs - session.lastHoveredMs;
   const released =
-    (markerH !== undefined && nowMs - session.lastHoveredMs > SCALE_RELEASE_GRACE_MS) ||
+    (!stillOnScale &&
+      ((markerH !== undefined && offButtonMs > SCALE_RELEASE_GRACE_MS) ||
+        offButtonMs > SCALE_HAND_LOST_GRACE_MS)) ||
     nowMs - session.lastCardSeenMs > SCALE_CARD_LOST_MS;
 
   return {

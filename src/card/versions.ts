@@ -1,62 +1,78 @@
 /*
- * Card Version History & Single-Handed Dwell HUD Version Selector.
+ * Card Layer / Version History & Stabilized Single-Handed Radial Selector.
  *
- * - Each card maintains an ordered history of content versions starting at index 0 ("empty",
- *   the initial state showing live physical pen ink) followed by every scanned or AI-rendered
- *   version added to the card.
- * - Dwelling one index finger on the 5th (Versions / Delete) button opens a persistent
- *   floating HUD menu anchored above/below the card. The triggering finger can then leave
- *   the button; the user selects any version (including "empty") by dwelling their index
- *   finger directly on that version's tile for 1000 ms.
+ * Concentric radial stops centered on the 5th (Layers) button (no floating modal):
+ *   - Stop 0 (0 .. NOOP_RADIUS_MM): No-op zone. Starting here does nothing; moving away
+ *     and returning into this zone closes the menu without changing the active version.
+ *   - Stop 1 (1st stop outside no-op, when card has traceable imagery): Tracing Mode (Lucida).
+ *   - Stop 2 .. N+1: All card versions ordered nearest = most recent (v{N-1}) down to
+ *     farthest = v0 ("EMPTY").
+ *
+ * Stabilization gate:
+ *   - Moving the finger quickly sweeps across rings without triggering changes.
+ *   - The user's finger must stabilize (stay within STABLE_RADIUS_MM for STABILIZE_MS)
+ *     to preview/arm a stop, then dwell for VERSION_DWELL_MS (1000 ms) while steady to commit.
  */
 
 import type { HandDetection } from "../cv/hand.ts";
 import type { ResolvedCamera } from "../cv/tracker.ts";
 import type { CapturedCardContent } from "./capture.ts";
-import { type DeskPlaneView, deskMmToScreen, markerCellToDeskMm, rawPixelToDeskMm } from "./desk.ts";
-import { CARD_BUTTONS, CARD_GRID, hitTestCardButton, pixelToMarkerCell } from "./layout.ts";
+import { type DeskPlaneView, markerCellToDeskMm, rawPixelToDeskMm } from "./desk.ts";
+import { CARD_BUTTONS } from "./layout.ts";
 
-/** Required dwell duration (ms) on a version tile to select it. */
+/** Required steady dwell duration (ms) after stabilization to commit a stop. */
 export const VERSION_DWELL_MS = 1000;
-/** Grace period (ms) to tolerate transient 1-2 frame hand-tracking dropouts without resetting dwell. */
+/** Time (ms) finger must stay within STABLE_RADIUS_MM to count as stabilized. */
+export const VERSION_STABILIZE_MS = 180;
+/** Max fingertip drift (mm) allowed while stabilizing / dwelling. */
+export const VERSION_STABLE_RADIUS_MM = 5.5;
+/** Grace period (ms) to tolerate transient 1-2 frame hand-tracking dropouts without resetting. */
 const VERSION_HOVER_GRACE_MS = 180;
-const MAX_TILES_PER_ROW = 6;
+/** Outer radius (mm) of the inner no-op / close zone around the Layers button center (+50%). */
+export const VERSION_NOOP_RADIUS_MM = 24;
+/** Width (mm) of the 1st stop outside the no-op zone (Tracing Mode, +50%). */
+const VERSION_TRACE_BAND_MM = 24;
+/** Constant width (mm) of each radial version band outward from the Trace stop (+50%). */
+const VERSION_STEP_MM = 22.5;
+/** Radial hysteresis (mm) across ring boundaries to prevent flicker. */
+const VERSION_HYSTERESIS_MM = 3.0;
 
-const VERSION_BTN = CARD_BUTTONS.find((b) => b.id === "delete")!;
-const VERSION_BTN_CX = VERSION_BTN.x + VERSION_BTN.w * 0.5;
-const VERSION_BTN_CY = VERSION_BTN.y + VERSION_BTN.h * 0.5;
+const LAYERS_BTN = CARD_BUTTONS.find((b) => b.id === "delete")!;
+const LAYERS_BTN_CX = LAYERS_BTN.x + LAYERS_BTN.w * 0.5;
+const LAYERS_BTN_CY = LAYERS_BTN.y + LAYERS_BTN.h * 0.5;
 
 export type CardVersionEntry = {
-  /** 0 for the initial "empty" state, 1..N for scanned/rendered versions. */
+  /** 0 for the single live physical sketch layer (outermost), 1..N for generated/captured layers. */
   index: number;
-  /** Null for "empty", otherwise the card's captured or rendered content. */
+  /** Null for the live physical sketch layer, otherwise generated/captured content. */
   content: CapturedCardContent | null;
-  /** Short HUD tag ("EMPTY", "SCAN", "ADD SCAN", "PIXEL"). */
+  /** Short HUD tag ("SKETCH", "SCAN", "ADD SCAN", "PIXEL"). */
   label: string;
-  /** Optional voice prompt snippet for rendered versions. */
+  /** Optional voice prompt snippet for rendered layers. */
   prompt?: string;
   createdAtMs: number;
 };
 
 export type CardVersionHistory = {
   markerId: number;
-  /** Always starts with index 0 = initial "empty" state. */
+  /** Always starts with index 0 = the single live sketch layer (outermost on the radial menu). */
   versions: CardVersionEntry[];
-  /** Currently active version index in `versions`. */
+  /** Currently active layer index in `versions`. */
   activeIndex: number;
 };
 
-function createEmptyEntry(): CardVersionEntry {
+function createSketchEntry(): CardVersionEntry {
   return {
     index: 0,
     content: null,
-    label: "EMPTY",
+    label: "SKETCH",
     createdAtMs: 0,
   };
 }
 
 /**
- * Per-card non-destructive version store. Version 0 is always "empty" (initial state).
+ * Per-card non-destructive layer/version store.
+ * Layer 0 is the single live sketch layer (outermost); all other layers are generated or captured.
  */
 export class CardVersionStore {
   private histories = new Map<number, CardVersionHistory>();
@@ -66,7 +82,7 @@ export class CardVersionStore {
     if (!history) {
       history = {
         markerId,
-        versions: [createEmptyEntry()],
+        versions: [createSketchEntry()],
         activeIndex: 0,
       };
       this.histories.set(markerId, history);
@@ -80,12 +96,27 @@ export class CardVersionStore {
 
   getActiveEntry(markerId: number): CardVersionEntry {
     const history = this.histories.get(markerId);
-    if (!history) return createEmptyEntry();
+    if (!history) return createSketchEntry();
     return history.versions[history.activeIndex] ?? history.versions[0];
   }
 
   getActiveContent(markerId: number): CapturedCardContent | null {
     return this.getActiveEntry(markerId).content;
+  }
+
+  /**
+   * Return the version that should be traced if the user launches Trace Mode:
+   * prefers the currently active layer if non-empty, otherwise falls back to the latest non-empty layer.
+   */
+  getTraceableEntry(markerId: number): CardVersionEntry | null {
+    const history = this.histories.get(markerId);
+    if (!history) return null;
+    const active = history.versions[history.activeIndex];
+    if (active?.content) return active;
+    for (let i = history.versions.length - 1; i >= 0; i--) {
+      if (history.versions[i].content) return history.versions[i];
+    }
+    return null;
   }
 
   hasSavedVersions(markerId: number): boolean {
@@ -130,284 +161,299 @@ export class CardVersionStore {
   }
 }
 
-export type ScreenBox = {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
+export type RadialStop =
+  | { kind: "noop"; innerMm: number; outerMm: number }
+  | { kind: "trace"; innerMm: number; outerMm: number }
+  | { kind: "version"; versionIndex: number; innerMm: number; outerMm: number };
+
+export type VersionRingLayout = {
+  stops: RadialStop[];
+  /** Outer radii (mm) of each boundary circle between consecutive stops. */
+  boundariesMm: number[];
+  /** Visual outer radius (mm) for the outermost band highlight. */
+  outermostVisualMm: number;
 };
 
-export type VersionHudTile = {
-  versionIndex: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-};
+/**
+ * Build the concentric radial stop layout centered on the Layers button:
+ *   Stop 0: no-op / close zone (0 .. VERSION_NOOP_RADIUS_MM)
+ *   Stop 1: Tracing Mode (1st stop outside no-op, when `hasTrace` is true)
+ *   Stop 2..: versions ordered nearest = most recent (v{N-1}) -> farthest = v0 ("EMPTY")
+ */
+export function buildVersionRingLayout(totalCount: number, hasTrace: boolean): VersionRingLayout {
+  const n = Math.max(1, totalCount);
+  const stops: RadialStop[] = [];
+  const boundariesMm: number[] = [];
 
-export type VersionHudLayout = {
-  hudX: number;
-  hudY: number;
-  hudW: number;
-  hudH: number;
-  tileW: number;
-  tileH: number;
-  gap: number;
-  cols: number;
-  rows: number;
-  totalCount: number;
-  tiles: VersionHudTile[];
-};
+  // Stop 0: No-op / Close zone
+  let cursor = VERSION_NOOP_RADIUS_MM;
+  stops.push({ kind: "noop", innerMm: 0, outerMm: cursor });
+  boundariesMm.push(cursor);
+
+  // Stop 1: 1st stop outside no-op is Tracing Mode (whenever card has traceable imagery)
+  if (hasTrace) {
+    const next = cursor + VERSION_TRACE_BAND_MM;
+    stops.push({ kind: "trace", innerMm: cursor, outerMm: next });
+    cursor = next;
+    boundariesMm.push(cursor);
+  }
+
+  // Subsequent stops: constant interval (more history grows the menu cleanly)
+  // Ordered nearest = most recent generated/captured layer -> outermost = single SKETCH layer (index 0).
+  const stepMm = VERSION_STEP_MM;
+  for (let k = 0; k < n; k++) {
+    const versionIndex = n - 1 - k;
+    const isLast = k === n - 1;
+    const outerMm = isLast ? Number.POSITIVE_INFINITY : cursor + stepMm;
+    stops.push({ kind: "version", versionIndex, innerMm: cursor, outerMm });
+    if (!isLast) {
+      cursor += stepMm;
+      boundariesMm.push(cursor);
+    }
+  }
+
+  const outermostVisualMm = cursor + stepMm;
+  return { stops, boundariesMm, outermostVisualMm };
+}
+
+function resolveStopIndex(distMm: number, layout: VersionRingLayout, currentStopIdx: number): number {
+  const { boundariesMm, stops } = layout;
+  let rawIdx = 0;
+  while (rawIdx < boundariesMm.length && distMm >= boundariesMm[rawIdx]) {
+    rawIdx++;
+  }
+  const clampedCur = Math.max(0, Math.min(stops.length - 1, currentStopIdx));
+  if (rawIdx === clampedCur) return clampedCur;
+
+  if (rawIdx > clampedCur) {
+    const boundary = boundariesMm[clampedCur];
+    return distMm >= boundary + VERSION_HYSTERESIS_MM ? rawIdx : clampedCur;
+  } else {
+    const boundary = boundariesMm[clampedCur - 1];
+    return distMm <= boundary - VERSION_HYSTERESIS_MM ? rawIdx : clampedCur;
+  }
+}
 
 export type VersionSession = {
   markerId: number;
   startedAtMs: number;
-  /** The card's committed version index when the HUD opened. */
-  activeIndex: number;
-  /** Version tile index currently being hovered for dwell selection, or null. */
-  hoveredIndex: number | null;
-  /** Timestamp when continuous dwell on `hoveredIndex` began. */
-  hoverStartedAtMs: number;
-  /** Last frame timestamp `hoveredIndex` was directly hit (for dropout grace). */
-  hoverLastSeenMs: number;
-  /** Normalized [0..1] dwell progress toward VERSION_DWELL_MS on `hoveredIndex`. */
+  /** Committed version index before opening the Layers radial menu. */
+  initialActiveIndex: number;
+  /** Version index currently rendered directly on the card (updates once finger stabilizes on a stop). */
+  previewIndex: number;
+  /** Non-empty version index that Stop 1 (Tracing Mode) will launch. */
+  traceTargetIndex: number | null;
+  /** Becomes true once the finger moves outside the inner no-op zone (or lifts). */
+  hasLeftNoOp: boolean;
+  /** Index into `buildVersionRingLayout().stops` where the fingertip currently sits. */
+  currentStopIdx: number;
+  /** Stabilization anchor in desk mm; resets whenever finger drifts > VERSION_STABLE_RADIUS_MM. */
+  stableAnchorMm: [number, number] | null;
+  /** Timestamp when fingertip entered its current stability anchor. */
+  stableSinceMs: number;
+  /** True once finger has stayed within VERSION_STABLE_RADIUS_MM for >= VERSION_STABILIZE_MS. */
+  isStable: boolean;
+  /** Last frame timestamp a fingertip was tracked (for dropout grace). */
+  lastFingerSeenMs: number;
+  /** Normalized [0..1] dwell progress on the stabilized stop. */
   dwellProgress: number;
-  /** True once the triggering finger has left the Versions button after opening the HUD. */
-  triggerButtonReleased: boolean;
-  /** Latest screen coordinates of the hovering fingertip, or null. */
-  cursorScreen: [number, number] | null;
-  /** Anchor position of the Versions button in desk mm (for visual connector). */
+  /** Anchor center of the Layers button in top-down desk mm. */
   buttonCenterMm: [number, number] | null;
-  /** Frozen card screen bounding box captured when the session opened so the HUD stays steady. */
-  anchorCardBox: ScreenBox | null;
+  /** Current fingertip position in top-down desk mm. */
+  fingerMm: [number, number] | null;
+  /** Current distance (mm) from finger to Layers button center. */
+  distanceMm: number | null;
 };
 
 export type VersionStepOutcome = {
-  /** True once a version tile has been dwelled on for >= dwellMs. */
   committed: boolean;
-  /** Selected version index when `committed` is true, else current `activeIndex`. */
+  action: "select" | "trace" | "close" | null;
   selectedIndex: number;
-  layout: VersionHudLayout;
+  layout: VersionRingLayout;
 };
-
-function computeCardScreenBox(view: DeskPlaneView, markerH: ArrayLike<number>): ScreenBox | null {
-  const c0 = markerCellToDeskMm(view, markerH, 0, 0);
-  const c1 = markerCellToDeskMm(view, markerH, CARD_GRID.W, 0);
-  const c2 = markerCellToDeskMm(view, markerH, CARD_GRID.W, CARD_GRID.H);
-  const c3 = markerCellToDeskMm(view, markerH, 0, CARD_GRID.H);
-  if (!c0 || !c1 || !c2 || !c3) return null;
-  const s0 = deskMmToScreen(view, c0[0], c0[1]);
-  const s1 = deskMmToScreen(view, c1[0], c1[1]);
-  const s2 = deskMmToScreen(view, c2[0], c2[1]);
-  const s3 = deskMmToScreen(view, c3[0], c3[1]);
-  return {
-    minX: Math.min(s0[0], s1[0], s2[0], s3[0]),
-    minY: Math.min(s0[1], s1[1], s2[1], s3[1]),
-    maxX: Math.max(s0[0], s1[0], s2[0], s3[0]),
-    maxY: Math.max(s0[1], s1[1], s2[1], s3[1]),
-  };
-}
-
-/**
- * Compute the screen-space grid HUD layout so every version tile is directly visible and
- * comfortably sized for single-finger dwell selection.
- */
-export function computeVersionHudLayout(
-  view: DeskPlaneView,
-  totalCount: number,
-  anchorCardBox: ScreenBox | null,
-): VersionHudLayout {
-  const count = Math.max(1, totalCount);
-  const rows = Math.max(1, Math.ceil(count / MAX_TILES_PER_ROW));
-  const cols = Math.ceil(count / rows);
-
-  const margin = 14;
-  const padX = 12;
-  const gap = 8;
-  const headerH = 26;
-  const footerH = 22;
-  const padBottom = 10;
-
-  const maxHudW = Math.max(260, view.canvasW - margin * 2);
-  const maxGridH = Math.max(110, view.canvasH - margin * 2 - headerH - footerH - padBottom);
-  const availForCols = maxHudW - padX * 2 - gap * Math.max(0, cols - 1);
-  const maxTileWByWidth = Math.floor(availForCols / Math.max(1, cols));
-  const maxTileHByHeight = Math.floor((maxGridH - gap * Math.max(0, rows - 1)) / rows);
-  const maxTileWByHeight = Math.floor(maxTileHByHeight / 1.12);
-
-  const tileW = Math.min(104, Math.max(58, Math.min(maxTileWByWidth, maxTileWByHeight)));
-  const tileH = Math.round(tileW * 1.12);
-  const gridW = cols * tileW + Math.max(0, cols - 1) * gap;
-  const gridH = rows * tileH + Math.max(0, rows - 1) * gap;
-  const hudW = Math.min(maxHudW, Math.max(320, gridW + padX * 2));
-  const hudH = headerH + gridH + footerH + padBottom;
-
-  let hudX: number;
-  let hudY: number;
-  if (anchorCardBox) {
-    const cardCx = (anchorCardBox.minX + anchorCardBox.maxX) * 0.5;
-    hudX = Math.round(Math.max(margin, Math.min(view.canvasW - margin - hudW, cardCx - hudW * 0.5)));
-    const aboveY = anchorCardBox.minY - hudH - 18;
-    const belowY = anchorCardBox.maxY + 18;
-    if (aboveY >= margin) {
-      hudY = Math.round(aboveY);
-    } else if (belowY + hudH <= view.canvasH - margin) {
-      hudY = Math.round(belowY);
-    } else {
-      hudY = Math.round(Math.max(margin, Math.min(view.canvasH - margin - hudH, margin)));
-    }
-  } else {
-    hudX = Math.round((view.canvasW - hudW) * 0.5);
-    hudY = margin;
-  }
-
-  const gridStartY = hudY + headerH;
-  const tiles: VersionHudTile[] = [];
-  for (let i = 0; i < count; i++) {
-    const row = Math.floor(i / cols);
-    const col = i % cols;
-    const rowItems = Math.min(cols, count - row * cols);
-    const rowW = rowItems * tileW + Math.max(0, rowItems - 1) * gap;
-    const rowStartX = hudX + Math.round((hudW - rowW) * 0.5);
-    tiles.push({
-      versionIndex: i,
-      x: rowStartX + col * (tileW + gap),
-      y: gridStartY + row * (tileH + gap),
-      w: tileW,
-      h: tileH,
-    });
-  }
-
-  return {
-    hudX,
-    hudY,
-    hudW,
-    hudH,
-    tileW,
-    tileH,
-    gap,
-    cols,
-    rows,
-    totalCount: count,
-    tiles,
-  };
-}
 
 export function createVersionSession(
   markerId: number,
   activeIndex: number,
+  totalCount: number,
+  initialTraceIndex: number | null,
   nowMs: number,
   view: DeskPlaneView,
   markerH: ArrayLike<number>,
 ): VersionSession {
+  const clampedActive = Math.max(0, Math.min(Math.max(0, totalCount - 1), activeIndex));
   return {
     markerId,
     startedAtMs: nowMs,
-    activeIndex: Math.max(0, activeIndex),
-    hoveredIndex: null,
-    hoverStartedAtMs: 0,
-    hoverLastSeenMs: 0,
+    initialActiveIndex: clampedActive,
+    // Start inside the no-op zone: keep the card showing its current version with zero jump.
+    previewIndex: clampedActive,
+    traceTargetIndex: initialTraceIndex,
+    hasLeftNoOp: false,
+    currentStopIdx: 0,
+    stableAnchorMm: null,
+    stableSinceMs: nowMs,
+    isStable: false,
+    lastFingerSeenMs: nowMs,
     dwellProgress: 0,
-    triggerButtonReleased: false,
-    cursorScreen: null,
-    buttonCenterMm: markerCellToDeskMm(view, markerH, VERSION_BTN_CX, VERSION_BTN_CY),
-    anchorCardBox: computeCardScreenBox(view, markerH),
+    buttonCenterMm: markerCellToDeskMm(view, markerH, LAYERS_BTN_CX, LAYERS_BTN_CY),
+    fingerMm: null,
+    distanceMm: null,
   };
 }
 
 /**
- * Advance a single-handed VersionSession by one frame.
- * Once opened, the triggering finger can leave the button and the menu stays open until the user
- * dwells their index finger on any version tile for `dwellMs` (default 1000 ms).
+ * Advance the stabilized single-handed radial Layers selector by one frame.
+ * - Stop 0: No-op zone near button; returning here after leaving closes without changes.
+ * - Stop 1: Tracing Mode (1st stop outside no-op).
+ * - Stop 2+: Versions nearest = newest -> farthest = v0 EMPTY.
+ * - Finger must stabilize (within VERSION_STABLE_RADIUS_MM for VERSION_STABILIZE_MS) before
+ *   previewing/triggering a change, then hold steady for VERSION_DWELL_MS to commit.
  */
 export function updateVersionSession(
   session: VersionSession,
-  totalCount: number,
+  versions: readonly CardVersionEntry[],
   nowMs: number,
   view: DeskPlaneView,
   cam: ResolvedCamera,
   markerH: ArrayLike<number> | undefined,
-  Hinv: ArrayLike<number> | undefined,
   hands: readonly HandDetection[],
-  stillOnTriggerButton: boolean,
   dwellMs = VERSION_DWELL_MS,
 ): VersionStepOutcome {
   if (markerH) {
-    session.buttonCenterMm = markerCellToDeskMm(view, markerH, VERSION_BTN_CX, VERSION_BTN_CY);
-  }
-  if (!stillOnTriggerButton) {
-    session.triggerButtonReleased = true;
+    session.buttonCenterMm = markerCellToDeskMm(view, markerH, LAYERS_BTN_CX, LAYERS_BTN_CY);
   }
 
-  const layout = computeVersionHudLayout(view, totalCount, session.anchorCardBox);
-  if (session.hoveredIndex !== null && session.hoveredIndex >= layout.totalCount) {
-    session.hoveredIndex = null;
-    session.dwellProgress = 0;
+  const totalCount = Math.max(1, versions.length);
+  session.previewIndex = Math.max(0, Math.min(totalCount - 1, session.previewIndex));
+
+  // Keep traceTargetIndex pointing at a valid non-empty version if one exists.
+  if (session.traceTargetIndex !== null && !versions[session.traceTargetIndex]?.content) {
+    session.traceTargetIndex = null;
   }
-
-  // Hit-test any visible hand's index fingertip directly against the HUD version tiles.
-  let hitTileIndex: number | null = null;
-  let hitCursor: [number, number] | null = null;
-  const hitPad = 3;
-
-  for (const hand of hands) {
-    // If the triggering finger has not yet left the Versions button, ignore it for tile hits
-    // in case a tight viewport forced the HUD to overlap the card edge.
-    if (!session.triggerButtonReleased && Hinv) {
-      const cell = pixelToMarkerCell(cam, Hinv, hand.indexTip.x, hand.indexTip.y);
-      if (cell && hitTestCardButton(cell[0], cell[1])?.id === "delete") {
-        continue;
-      }
-    }
-
-    const mm = rawPixelToDeskMm(view, cam, hand.indexTip.x, hand.indexTip.y);
-    if (!mm) continue;
-    const screen = deskMmToScreen(view, mm[0], mm[1]);
-    const [fx, fy] = screen;
-
-    for (const tile of layout.tiles) {
-      if (
-        fx >= tile.x - hitPad &&
-        fx <= tile.x + tile.w + hitPad &&
-        fy >= tile.y - hitPad &&
-        fy <= tile.y + tile.h + hitPad
-      ) {
-        hitTileIndex = tile.versionIndex;
-        hitCursor = screen;
+  if (session.traceTargetIndex === null) {
+    for (let i = totalCount - 1; i >= 0; i--) {
+      if (versions[i]?.content) {
+        session.traceTargetIndex = i;
         break;
       }
     }
-    if (hitTileIndex !== null) break;
   }
 
-  session.cursorScreen = hitCursor;
+  const hasTrace = session.traceTargetIndex !== null;
+  const layout = buildVersionRingLayout(totalCount, hasTrace);
 
-  if (hitTileIndex !== null) {
-    if (session.hoveredIndex !== hitTileIndex) {
-      session.hoveredIndex = hitTileIndex;
-      session.hoverStartedAtMs = nowMs;
-      session.hoverLastSeenMs = nowMs;
-      session.dwellProgress = 0;
-    } else {
-      session.hoverLastSeenMs = nowMs;
-      const elapsed = Math.max(0, nowMs - session.hoverStartedAtMs);
-      session.dwellProgress = dwellMs > 0 ? Math.min(1, elapsed / dwellMs) : 1;
-      if (elapsed >= dwellMs) {
-        return {
-          committed: true,
-          selectedIndex: hitTileIndex,
-          layout,
-        };
+  // Pick the visible hand whose index tip is nearest to the Layers button center.
+  let bestTipMm: [number, number] | null = null;
+  let bestDistMm = Number.POSITIVE_INFINITY;
+  if (session.buttonCenterMm) {
+    for (const hand of hands) {
+      const mm = rawPixelToDeskMm(view, cam, hand.indexTip.x, hand.indexTip.y);
+      if (!mm) continue;
+      const d = Math.hypot(mm[0] - session.buttonCenterMm[0], mm[1] - session.buttonCenterMm[1]);
+      if (d < bestDistMm) {
+        bestDistMm = d;
+        bestTipMm = mm;
       }
     }
-  } else if (session.hoveredIndex !== null && nowMs - session.hoverLastSeenMs > VERSION_HOVER_GRACE_MS) {
-    session.hoveredIndex = null;
-    session.dwellProgress = 0;
   }
 
-  return {
-    committed: false,
-    selectedIndex: session.activeIndex,
-    layout,
-  };
+  if (!bestTipMm || !Number.isFinite(bestDistMm)) {
+    session.fingerMm = null;
+    session.distanceMm = null;
+    if (nowMs - session.lastFingerSeenMs > VERSION_HOVER_GRACE_MS) {
+      session.stableAnchorMm = null;
+      session.isStable = false;
+      session.dwellProgress = 0;
+    }
+    return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
+  }
+
+  session.lastFingerSeenMs = nowMs;
+  session.fingerMm = bestTipMm;
+  session.distanceMm = bestDistMm;
+
+  const stopIdx = resolveStopIndex(bestDistMm, layout, session.currentStopIdx);
+  const stopChanged = stopIdx !== session.currentStopIdx;
+  session.currentStopIdx = stopIdx;
+  const stop = layout.stops[stopIdx];
+
+  if (stop.kind !== "noop") {
+    session.hasLeftNoOp = true;
+  }
+
+  // Render the live preview directly on the card the instant the finger enters a zone.
+  if (stop.kind === "noop") {
+    session.previewIndex = session.initialActiveIndex;
+  } else if (stop.kind === "trace" && session.traceTargetIndex !== null) {
+    session.previewIndex = session.traceTargetIndex;
+  } else if (stop.kind === "version") {
+    session.previewIndex = stop.versionIndex;
+    if (versions[stop.versionIndex]?.content) {
+      session.traceTargetIndex = stop.versionIndex;
+    }
+  }
+
+  // Finger stabilization check: must stay within VERSION_STABLE_RADIUS_MM on the same stop to trigger a commit.
+  if (stopChanged || !session.stableAnchorMm) {
+    session.stableAnchorMm = bestTipMm;
+    session.stableSinceMs = nowMs;
+    session.isStable = false;
+    session.dwellProgress = 0;
+    return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
+  }
+
+  const driftMm = Math.hypot(
+    bestTipMm[0] - session.stableAnchorMm[0],
+    bestTipMm[1] - session.stableAnchorMm[1],
+  );
+  if (driftMm > VERSION_STABLE_RADIUS_MM) {
+    session.stableAnchorMm = bestTipMm;
+    session.stableSinceMs = nowMs;
+    session.isStable = false;
+    session.dwellProgress = 0;
+    return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
+  }
+
+  const stableElapsed = Math.max(0, nowMs - session.stableSinceMs);
+  if (stableElapsed < VERSION_STABILIZE_MS) {
+    session.isStable = false;
+    session.dwellProgress = 0;
+    return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
+  }
+
+  // Finger is stabilized: advance dwell toward committing the stop.
+  session.isStable = true;
+
+  if (stop.kind === "noop") {
+    if (!session.hasLeftNoOp) {
+      session.dwellProgress = 0;
+      return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
+    }
+    const dwellElapsed = stableElapsed - VERSION_STABILIZE_MS;
+    session.dwellProgress = dwellMs > 0 ? Math.min(1, dwellElapsed / dwellMs) : 1;
+    if (dwellElapsed >= dwellMs) {
+      return { committed: true, action: "close", selectedIndex: session.initialActiveIndex, layout };
+    }
+    return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
+  }
+
+  if (stop.kind === "trace" && session.traceTargetIndex !== null) {
+    const dwellElapsed = stableElapsed - VERSION_STABILIZE_MS;
+    session.dwellProgress = dwellMs > 0 ? Math.min(1, dwellElapsed / dwellMs) : 1;
+    if (dwellElapsed >= dwellMs) {
+      return { committed: true, action: "trace", selectedIndex: session.traceTargetIndex, layout };
+    }
+    return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
+  }
+
+  if (stop.kind === "version") {
+    const dwellElapsed = stableElapsed - VERSION_STABILIZE_MS;
+    session.dwellProgress = dwellMs > 0 ? Math.min(1, dwellElapsed / dwellMs) : 1;
+    if (dwellElapsed >= dwellMs) {
+      return { committed: true, action: "select", selectedIndex: stop.versionIndex, layout };
+    }
+  }
+
+  return { committed: false, action: null, selectedIndex: session.previewIndex, layout };
 }

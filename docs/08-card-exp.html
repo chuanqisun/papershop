@@ -462,7 +462,7 @@
     </div>
     <div class="event-log" id="event-log" aria-live="polite">
       <span class="event-dot" id="event-dot"></span>
-      <span id="event-text">Click Scan, Stamp, Scale, Render, or Delete on any card to test square targets</span>
+      <span id="event-text">Click Scan, Stamp, Scale, Render, or Layers on any card to test square targets</span>
     </div>
   </div>
 
@@ -722,14 +722,12 @@
     `;
   }
 
-  function iconDelete(cx, cy, s, fg) {
+  function iconLayers(cx, cy, s, fg) {
     return `
       <g transform="${iconTransform(cx, cy, s)}" stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
-        <path d="M5.8 3.2V1.4H10.2V3.2" stroke-width="1.45"/>
-        <line x1="2.0" y1="3.6" x2="14.0" y2="3.6" stroke-width="1.65"/>
-        <polygon points="3.5,5.6 12.5,5.6 11.7,14.6 4.3,14.6" stroke-width="1.55" fill="none"/>
-        <line x1="6.6" y1="7.8" x2="6.9" y2="12.4" stroke-width="1.35"/>
-        <line x1="9.4" y1="7.8" x2="9.1" y2="12.4" stroke-width="1.35"/>
+        <polygon points="8.0,1.6 14.4,5.0 8.0,8.4 1.6,5.0" stroke-width="1.55"/>
+        <polyline points="1.6,8.1 8.0,11.5 14.4,8.1" stroke-width="1.55"/>
+        <polyline points="1.6,11.2 8.0,14.6 14.4,11.2" stroke-width="1.55"/>
       </g>
     `;
   }
@@ -794,7 +792,7 @@
    *    - Square corners, zero decorative lines
    *    - Exact 2.60 x 2.60 cell (9.8 x 9.8 mm) white square icon-only buttons
    *    - Top bar: pen-fill ink swatch circle (left), blank title zone, bare card ID (right)
-   *    - Bottom bar: Scan, Stamp, Scale, Render (left), Delete trash bin (right)
+   *    - Bottom bar: Scan, Stamp, Scale, Render (left), Layers stack (right)
    * ========================================================================= */
   function wrapSquareButton(action, id, x, y, size, innerSvg, label) {
     return `
@@ -856,12 +854,12 @@
       </g>
     `;
 
-    // Bottom-right Delete square (5A)
-    const delX = x1 - s;
-    const deleteSvg = `
+    // Bottom-right Layers square (5A)
+    const layersX = x1 - s;
+    const layersSvg = `
       <g>
-        <rect x="${delX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconDelete(delX + s / 2, botY + s / 2, iconS, "#000")}
+        <rect x="${layersX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
+        ${iconLayers(layersX + s / 2, botY + s / 2, iconS, "#000")}
       </g>
     `;
 
@@ -887,7 +885,7 @@
       ${wrapSquareButton("stamp", id, stampX, botY, s, stampSvg, "Stamp")}
       ${wrapSquareButton("scale", id, scaleX, botY, s, scaleSvg, "Scale")}
       ${wrapSquareButton("render", id, renderX, botY, s, renderSvg, "Render")}
-      ${wrapSquareButton("delete", id, delX, botY, s, deleteSvg, "Delete")}
+      ${wrapSquareButton("layers", id, layersX, botY, s, layersSvg, "Layers")}
     `;
   }
 
