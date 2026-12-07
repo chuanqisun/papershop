@@ -32,6 +32,7 @@ import {
   TopDownVideoRenderer,
 } from "./desk.ts";
 import { type BurstCaptureResult, CardInkExtractor, InkBurstAccumulator } from "./extract.ts";
+import { DEFAULT_ONE_EURO_PARAMS, HandOneEuroFilter } from "./filter.ts";
 import { ButtonHoverController, type ButtonHoverSample, type CardButtonEvent, type HoverState } from "./hover.ts";
 import { type CardInkState, InkColorTracker, sampleInkFromCanvas } from "./ink.ts";
 import {
@@ -44,6 +45,7 @@ import {
   hitTestCardButton,
   invert3x3,
   pixelToMarkerCell,
+  stripDistortion,
 } from "./layout.ts";
 import {
   getDevGeminiKey,
@@ -74,6 +76,7 @@ import {
   type TraceSession,
   updateTraceSession,
 } from "./trace.ts";
+import { VideoUndistorter } from "./undistort.ts";
 import {
   buildVersionRingLayout,
   CardVersionStore,
@@ -147,6 +150,14 @@ const idsIn = $<HTMLInputElement>("ids");
 const dwellIn = $<HTMLInputElement>("dwell");
 const showInkCb = $<HTMLInputElement>("showInk");
 const showHandsCb = $<HTMLInputElement>("showHands");
+const filterEnabledCb = $<HTMLInputElement>("filterEnabled");
+const filterMinCutoffIn = $<HTMLInputElement>("filterMinCutoff");
+const filterMinCutoffVal = $("filterMinCutoffVal");
+const filterBetaIn = $<HTMLInputElement>("filterBeta");
+const filterBetaVal = $("filterBetaVal");
+const filterDCutoffIn = $<HTMLInputElement>("filterDCutoff");
+const filterDCutoffVal = $("filterDCutoffVal");
+const resetFilterBtn = $<HTMLButtonElement>("resetFilter");
 const geminiKeyIn = $<HTMLInputElement>("geminiKey");
 const elevenLabsKeyIn = $<HTMLInputElement>("elevenLabsKey");
 const saveApiKeysBtn = $<HTMLButtonElement>("saveApiKeys");
@@ -173,7 +184,9 @@ const rawCtx = rawCanvas.getContext("2d", { willReadFrequently: true })!;
 
 const topDownRenderer = new TopDownVideoRenderer(bgCanvas);
 const traceRenderer = new TraceRenderer(traceCanvas);
+const videoUndistorter = new VideoUndistorter();
 const deskPlane = new DeskPlaneEstimator(0.08);
+const handFilter = new HandOneEuroFilter();
 
 let tracker: MarkerTracker | undefined;
 let handTracker: HandTracker | undefined;
@@ -400,6 +413,36 @@ function sortMarkersByZOrder(markers: readonly Marker[]): Marker[] {
     if (za !== zb) return za - zb;
     return a.id - b.id;
   });
+}
+
+function initFilterUi(): void {
+  const syncFromInputs = () => {
+    const enabled = filterEnabledCb.checked;
+    const minCutoff = Math.max(0.05, +filterMinCutoffIn.value || DEFAULT_ONE_EURO_PARAMS.minCutoff);
+    const beta = Math.max(0, +filterBetaIn.value || 0);
+    const dCutoff = Math.max(0.05, +filterDCutoffIn.value || DEFAULT_ONE_EURO_PARAMS.dCutoff);
+    handFilter.setParams({ enabled, minCutoff, beta, dCutoff });
+    filterMinCutoffVal.textContent = minCutoff.toFixed(1);
+    filterBetaVal.textContent = beta.toFixed(3);
+    filterDCutoffVal.textContent = dCutoff.toFixed(1);
+    filterMinCutoffIn.disabled = !enabled;
+    filterBetaIn.disabled = !enabled;
+    filterDCutoffIn.disabled = !enabled;
+  };
+
+  for (const el of [filterEnabledCb, filterMinCutoffIn, filterBetaIn, filterDCutoffIn]) {
+    el.addEventListener("input", syncFromInputs);
+    el.addEventListener("change", syncFromInputs);
+  }
+  resetFilterBtn.addEventListener("click", () => {
+    filterEnabledCb.checked = DEFAULT_ONE_EURO_PARAMS.enabled;
+    filterMinCutoffIn.value = String(DEFAULT_ONE_EURO_PARAMS.minCutoff);
+    filterBetaIn.value = String(DEFAULT_ONE_EURO_PARAMS.beta);
+    filterDCutoffIn.value = String(DEFAULT_ONE_EURO_PARAMS.dCutoff);
+    handFilter.reset();
+    syncFromInputs();
+  });
+  syncFromInputs();
 }
 
 function initApiKeyUi(): void {
@@ -753,6 +796,7 @@ async function start(): Promise<void> {
     grabber = new FrameGrabber(tracker, video);
     tracker.reset();
     hover.reset();
+    handFilter.reset();
     inkTracker.reset();
     cardInkLayers.clear();
     lastMarkerHById.clear();
@@ -783,6 +827,7 @@ function stop(): void {
   stream = undefined;
   video.srcObject = null;
   hover.reset();
+  handFilter.reset();
   captureSession = null;
   scaleSession = null;
   versionSession = null;
@@ -900,8 +945,14 @@ async function loop(): Promise<void> {
       const grab = await grabber.grab();
       if (grab) {
         const now = performance.now();
-        const handRes = handTracker.detectVideo(video, now);
         const cam = resolveCamera(cameraIntrinsics, grab.width, grab.height);
+        // Exact finger-tracking pipeline:
+        //   raw video -> lens intrinsics correction -> MediaPipe -> 1€ filter -> perspective projection
+        const undistortedFrame = videoUndistorter.render(video, grab.width, grab.height, cam);
+        const rawHandRes = handTracker.detectCanvas(undistortedFrame, now);
+        const handRes = handFilter.filter(rawHandRes, now);
+        // Landmarks are already in ideal (undistorted) pixel coordinates, so perspective projection skips distortion.
+        const handCam = stripDistortion(cam);
 
         for (const marker of grab.markers) {
           lastMarkerHById.set(marker.id, Float64Array.from(marker.H));
@@ -922,7 +973,7 @@ async function loop(): Promise<void> {
             stageW,
             stageH,
             now,
-            cam,
+            handCam,
             targetMarker?.H,
             handRes.hands,
             TRACE_BUTTON_DWELL_MS,
@@ -978,7 +1029,7 @@ async function loop(): Promise<void> {
           if (!Hinv) continue;
           hInvMap.set(marker.id, Hinv);
           for (const hand of handRes.hands) {
-            const cell = pixelToMarkerCell(cam, Hinv, hand.indexTip.x, hand.indexTip.y);
+            const cell = pixelToMarkerCell(handCam, Hinv, hand.indexTip.x, hand.indexTip.y);
             if (!cell) continue;
             const hit = hitTestCardButton(cell[0], cell[1]);
             if (hit) {
@@ -992,7 +1043,7 @@ async function loop(): Promise<void> {
         const { events, active } = hover.update(samples, now);
 
         // Bump live-preview z-order for cards that most recently had a finger inside their marker frame.
-        updateCardZOrderFromHands(grab.markers, hInvMap, handRes.hands, cam);
+        updateCardZOrderFromHands(grab.markers, hInvMap, handRes.hands, handCam);
 
         // Burst-capture physical pen ink during Stamp or Render hold (only for cards in "empty" state).
         const burstStartMs = hover.dwellMs * 0.5;
@@ -1020,7 +1071,7 @@ async function loop(): Promise<void> {
         let frameInkMs = 0;
         for (const marker of grab.markers) {
           const Hinv = hInvMap.get(marker.id);
-          if (!Hinv || !isSwatchOccludedByHand(cam, Hinv, handRes.hands)) {
+          if (!Hinv || !isSwatchOccludedByHand(handCam, Hinv, handRes.hands)) {
             const rawInk = sampleInkFromCanvas(rawCtx, grab.width, grab.height, cam, marker.H, CARD_INK_SWATCH);
             if (rawInk) inkTracker.update(marker.id, rawInk, now);
           }
@@ -1419,7 +1470,7 @@ async function loop(): Promise<void> {
             scaleSession,
             now,
             view,
-            cam,
+            handCam,
             sMarker?.H,
             hInvMap.get(sid),
             handRes.hands,
@@ -1483,7 +1534,7 @@ async function loop(): Promise<void> {
             history.versions,
             now,
             view,
-            cam,
+            handCam,
             vMarker?.H,
             handRes.hands,
             VERSION_DWELL_MS,
@@ -1516,7 +1567,7 @@ async function loop(): Promise<void> {
         }
 
         if (!traceSession) {
-          drawTopDownOverlay(grab, handRes, cam, view, active, now);
+          drawTopDownOverlay(grab, handRes, handCam, view, active, now);
         }
 
         win.frames++;
@@ -2442,5 +2493,6 @@ function drawTopDownOverlay(
   drawHandsTopDown(handRes.hands, cam, view);
 }
 
+initFilterUi();
 initApiKeyUi();
 void refreshCameras();

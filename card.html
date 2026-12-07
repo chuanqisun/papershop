@@ -274,6 +274,34 @@
         color: #555;
         font-size: 11px;
       }
+      .filter-controls {
+        padding: 8px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        font: 12px/1.3 ui-monospace, monospace;
+      }
+      .filter-row {
+        display: grid;
+        grid-template-columns: 76px 1fr 48px;
+        align-items: center;
+        gap: 6px;
+      }
+      .filter-row input[type="range"] {
+        width: 100%;
+        margin: 0;
+      }
+      .filter-val {
+        text-align: right;
+        font-weight: 700;
+      }
+      .filter-head-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        text-transform: none;
+        font-weight: 500;
+      }
     </style>
   </head>
   <body>
@@ -354,6 +382,32 @@
         </div>
       </div>
       <div class="sidebar">
+        <aside class="panel">
+          <div class="panel-head">
+            <span>1€ Finger Filter</span>
+            <span class="filter-head-actions">
+              <label><input id="filterEnabled" type="checkbox" checked /> On</label>
+              <button id="resetFilter" type="button">Reset</button>
+            </span>
+          </div>
+          <div class="filter-controls">
+            <label class="filter-row" title="Minimum cutoff frequency (Hz) when stationary. Lower = smoother.">
+              <span>minCutoff</span>
+              <input id="filterMinCutoff" type="range" min="0.1" max="10" step="0.1" value="1.0" />
+              <span id="filterMinCutoffVal" class="filter-val">1.0</span>
+            </label>
+            <label class="filter-row" title="Speed coefficient. Higher = less lag during fast movement.">
+              <span>beta</span>
+              <input id="filterBeta" type="range" min="0" max="0.2" step="0.001" value="0.010" />
+              <span id="filterBetaVal" class="filter-val">0.010</span>
+            </label>
+            <label class="filter-row" title="Derivative cutoff frequency (Hz).">
+              <span>dCutoff</span>
+              <input id="filterDCutoff" type="range" min="0.1" max="10" step="0.1" value="1.0" />
+              <span id="filterDCutoffVal" class="filter-val">1.0</span>
+            </label>
+          </div>
+        </aside>
         <aside class="panel">
           <div class="panel-head">
             <span>Printed Ink</span>

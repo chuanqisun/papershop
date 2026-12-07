@@ -137,13 +137,31 @@ export class HandTracker {
     if (this.closed || !width || !height || video.readyState < 2) {
       return { hands: [], width, height, processMs: 0 };
     }
+    return this.detectSource(video, width, height, timestampMs);
+  }
 
+  /** Run hand landmark inference on an HTMLCanvasElement (e.g. lens-undistorted video frame). */
+  detectCanvas(canvas: HTMLCanvasElement, timestampMs = performance.now()): HandFrameResult {
+    const width = canvas.width;
+    const height = canvas.height;
+    if (this.closed || !width || !height) {
+      return { hands: [], width, height, processMs: 0 };
+    }
+    return this.detectSource(canvas, width, height, timestampMs);
+  }
+
+  private detectSource(
+    source: HTMLVideoElement | HTMLCanvasElement,
+    width: number,
+    height: number,
+    timestampMs: number,
+  ): HandFrameResult {
     // MediaPipe VIDEO mode requires strictly increasing integer-like timestamps.
     const ts = timestampMs > this.lastTimestampMs ? timestampMs : this.lastTimestampMs + 1;
     this.lastTimestampMs = ts;
 
     const t0 = performance.now();
-    const res = this.landmarker.detectForVideo(video, ts);
+    const res = this.landmarker.detectForVideo(source, ts);
     const processMs = performance.now() - t0;
 
     const hands: HandDetection[] = [];

@@ -118,6 +118,20 @@ function hasDistortion(cam: ResolvedCamera): boolean {
   return cam.k1 !== 0 || cam.k2 !== 0 || cam.p1 !== 0 || cam.p2 !== 0;
 }
 
+/** Return an ideal (zero-distortion) copy of `cam` for points already measured in an undistorted frame. */
+export function stripDistortion(cam: ResolvedCamera): ResolvedCamera {
+  return {
+    fx: cam.fx,
+    fy: cam.fy,
+    cx: cam.cx,
+    cy: cam.cy,
+    k1: 0,
+    k2: 0,
+    p1: 0,
+    p2: 0,
+  };
+}
+
 /** Apply Brown-Conrady lens distortion to an undistorted pixel coordinate. */
 export function distortPixel(cam: ResolvedCamera, u: number, v: number): [number, number] {
   if (!hasDistortion(cam)) return [u, v];
