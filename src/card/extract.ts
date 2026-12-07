@@ -31,9 +31,9 @@ export type InkExtractOptions = {
   minSwatchStrength?: number;
   /** Physical width of one fiducial grid cell in mm (default 3.76 mm for 4-up card). */
   cellMm?: number;
-  /** Additional inset from the left, top, and right borders to ignore during ink extraction, in mm (default 2 mm). */
+  /** Additional inset from the left, top, and right borders of CARD_CANVAS, in mm (default 0 mm; flush L/R to quiet zones and 4 mm top gap are already baked into CARD_CANVAS). */
   edgeIgnoreMm?: number;
-  /** Additional bottom margin of the drawing area to ignore during ink extraction, in mm (default 8 mm). */
+  /** Additional bottom inset of CARD_CANVAS, in mm (default 0 mm; 6 mm bottom gap is already baked into CARD_CANVAS). */
   bottomIgnoreMm?: number;
 };
 
@@ -52,8 +52,8 @@ export type InkExtractResult = {
   processMs: number;
 };
 
-const DEFAULT_W = 164;
-const DEFAULT_H = 192;
+const DEFAULT_W = 176;
+const DEFAULT_H = 184;
 const CTRL_COLS = 14;
 const CTRL_ROWS = 16;
 
@@ -218,8 +218,8 @@ export class CardInkExtractor {
     this.minCosine = options.minCosine ?? 0.78;
     this.minSwatchStrength = options.minSwatchStrength ?? 0.2;
     this.cellMm = options.cellMm ?? 3.76;
-    this.edgeIgnoreMm = options.edgeIgnoreMm ?? 2;
-    this.bottomIgnoreMm = options.bottomIgnoreMm ?? 8;
+    this.edgeIgnoreMm = options.edgeIgnoreMm ?? 0;
+    this.bottomIgnoreMm = options.bottomIgnoreMm ?? 0;
 
     const n = this.width * this.height;
     this.srcR = new Float32Array(n);
@@ -554,8 +554,8 @@ export class CardInkExtractor {
 
     // 5. Illumination-invariant absorption matched filter (prioritizes continuous thin-stroke preservation
     //    under 4:2:0 chroma subsampling while still rejecting opposite-hue occluders).
-    //    Also ignores `edgeIgnoreMm` (default 2 mm) from the left/top/right borders and
-    //    `bottomIgnoreMm` (default 8 mm) from the bottom toolbar border.
+    //    Optionally ignores `edgeIgnoreMm` (default 0 mm) from the left/top/right borders and
+    //    `bottomIgnoreMm` (default 0 mm) from the bottom border (4 mm top / 6 mm bottom gaps are in CARD_CANVAS).
     const alphaBuf = this.alphaBuf;
     const sMin = this.minStrength;
     const sSpan = Math.max(0.05, this.fullStrength - sMin);

@@ -498,9 +498,9 @@
           <tr><td>Fiducial grid / cell</td><td>24 × 32 · 3.76 mm/cell</td></tr>
           <tr><td>Outer &amp; inner quiet zone</td><td>5.64 mm (1.5c)</td></tr>
           <tr><td>Safe UI frame</td><td>64.0 × 94.1 mm (17 × 25c)</td></tr>
-          <tr><td>Ink swatch (top-left)</td><td>Ø 5.9 mm circle (pen-fill)</td></tr>
-          <tr><td>Title area (top center)</td><td>44.4 × 9.8 mm (blank)</td></tr>
-          <tr><td>Square icon buttons</td><td>9.8 × 9.8 mm (2.6 × 2.6c)</td></tr>
+          <tr><td>Ink swatch (top-left)</td><td>Ø 5.9 mm circle (tangent to quiet zone)</td></tr>
+          <tr><td>Drawable area (unbordered)</td><td>64.0 × 66.9 mm (flush L/R · 4 mm T · 6 mm B)</td></tr>
+          <tr><td>Bottom tray buttons (5×)</td><td>14.1 × 14.1 mm (3.75 × 3.75c · 0 gap · quiet-zone bleed)</td></tr>
         </table>
         <p class="packing-note">
           <strong>Exact fit to US Letter:</strong> The <code>24 × 32</code> marker plus <code>1.5c</code> quiet zone forms a <code>27 × 35</code> cell rectangle (aspect <code>1 : 1.296</code>), matching US Letter (<code>1 : 1.294</code>) within <code>0.2%</code>. Placing cut lines directly on the outer quiet-zone boundary eliminates all extra white space on every card while keeping <code>6.35 mm</code> L/R and <code>8.00 mm</code> T/B sheet margins so crop marks print cleanly at 100% scale.
@@ -788,114 +788,98 @@
   }
 
   /* =========================================================================
-   * 5. GRID Card UI (Selected Design)
-   *    - Square corners, zero decorative lines
-   *    - Exact 2.60 x 2.60 cell (9.8 x 9.8 mm) white square icon-only buttons
-   *    - Top bar: pen-fill ink swatch circle (left), blank title zone, bare card ID (right)
-   *    - Bottom bar: Scan, Stamp, Scale, Render (left), Layers stack (right)
+   * 5. GRID Card UI (Maximized Space & Gapless 5-Square Bottom Tray)
+   *    - Zero divider lines, zero button boxes, zero outer frame, zero drawable border
+   *    - Top bar: ink swatch circle tangent to top/left quiet zones; card ID flush right on same axis
+   *    - Bottom tray: 5 equal gapless 3.75 x 3.75c (14.1 x 14.1 mm) square buttons centered on their icons;
+   *      printed icons stay strictly tangent to L/R/B quiet zones while invisible L/B/R button padding (0.875c)
+   *      bleeds into the quiet zones (0.625c clear of marker edges)
+   *    - True drawable area (visualized under "Quiet zones"): flush to L/R quiet zones,
+   *      4 mm gap below top swatch circle, 6 mm gap above top of bottom buttons
    * ========================================================================= */
-  function wrapSquareButton(action, id, x, y, size, innerSvg, label) {
+  const ICON_VIS = 2.00;                              // 2.00 cells = 7.53 mm printed icon footprint
+  const BTN_PITCH = (SAFE_W - ICON_VIS) / 4;          // (17.0 - 2.0) / 4 = 3.75 cells = 14.11 mm
+  const BTN_SIZE = BTN_PITCH;                         // 3.75 x 3.75c square buttons, zero gap
+  const BTN_PAD = (BTN_SIZE - ICON_VIS) / 2;          // 0.875c (3.29 mm) uniform icon padding (bleeds L/B/R into quiet zone)
+  const BTN_TRAY_X0 = SAFE_X - BTN_PAD;               // 2.625c (0.625c clear of left marker edge)
+  const BOT_TRAY_TOP = SAFE_Y2 - ICON_VIS - BTN_PAD;  // 25.625c (bottom = 29.375c, 0.625c clear of bottom marker)
+  const BTN_SW = 0.12;                                // 0.45 mm stroke width (swatch circle)
+  const SWATCH_R = 0.78;                              // diameter 1.56c = 5.87 mm
+  const SWATCH_CX = SAFE_X + SWATCH_R + BTN_SW / 2;   // 4.34c (outer stroke tangent to SAFE_X)
+  const SWATCH_CY = SAFE_Y + SWATCH_R + BTN_SW / 2;   // 4.34c (outer stroke tangent to SAFE_Y)
+  const TOP_BAR_BOT = SAFE_Y + 2 * SWATCH_R + BTN_SW; // 5.18c
+
+  // True drawable area bounds: flush with L/R quiet zones, 4 mm gap to top circle, 6 mm gap to top of buttons
+  const GAP_TOP = 4.0 / CELL;                         // 1.0630c (4.0 mm)
+  const GAP_BOT = 6.0 / CELL;                         // 1.5945c (6.0 mm)
+  const DRAW_X = SAFE_X;                              // 3.5000c (flush with left quiet zone)
+  const DRAW_Y = TOP_BAR_BOT + GAP_TOP;               // 6.2430c
+  const DRAW_X2 = SAFE_X2;                            // 20.5000c (flush with right quiet zone)
+  const DRAW_Y2 = BOT_TRAY_TOP - GAP_BOT;             // 24.0305c
+  const DRAW_W = DRAW_X2 - DRAW_X;                    // 17.0000c (63.97 mm)
+  const DRAW_H = DRAW_Y2 - DRAW_Y;                    // 17.7875c (66.93 mm)
+
+  function wrapTrayButton(action, id, x, y, w, h, innerSvg, label) {
     return `
       <g class="card-btn" data-action="${action}" data-id="${id}"
          role="button" tabindex="0" aria-label="${label} (Card ${id})">
         ${innerSvg}
-        <rect class="hit-halo" x="${x}" y="${y}" width="${size}" height="${size}" fill="none" stroke="none" stroke-width="0.14"/>
+        <rect class="hit-halo" x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="none" stroke-width="0.14"/>
       </g>
     `;
   }
 
   function renderGridCard({ id, contentMode }) {
-    const x0 = SAFE_X, y0 = SAFE_Y, w = SAFE_W, h = SAFE_H;
-    const x1 = SAFE_X2, y1 = SAFE_Y2;
-    const s = 2.60;      // 2.60 cells = 9.78 mm exact square button
-    const sw = 0.12;     // 0.45 mm (~1.28 pt) crisp uniform structural grid line
-    const topY = y0 + s; // 6.10
-    const botY = y1 - s; // 25.90
-    const iconS = 1.42;  // 5.34 mm bold print-legible icon
+    const sw = BTN_SW;
+    const botY = BOT_TRAY_TOP;
 
-    // Top-left ink-color swatch circle (user fills with pen for AI ink-color detection)
-    const swatchCx = x0 + s / 2;
-    const swatchCy = y0 + s / 2;
-    const swatchR = 0.78; // diameter 1.56c = 5.87 mm
+    // Exact 0..16 ink bounds per icon so each icon sits dead-centered in its 3.75 x 3.75c button,
+    // Scan touches SAFE_X (3.50), Layers touches SAFE_X2 (20.50), and all 5 touch SAFE_Y2 (28.50).
+    const btnSpecs = [
+      { action: "scan", label: "Scan", icon: iconScan, s: 16 / (8 - 0.275), maxY: 15.30 },
+      { action: "stamp", label: "Stamp", icon: iconStamp, s: 2.14, maxY: 14.90 },
+      { action: "scale", label: "Scale", icon: iconScale, s: 2.14, maxY: 14.90 },
+      { action: "render", label: "Render", icon: iconRender, s: 2.14, maxY: 15.325 },
+      { action: "layers", label: "Layers", icon: iconLayers, s: 16 / (16.05 - 8), maxY: 15.48 },
+    ];
 
-    // Bottom-left #1 Scan square (1A)
-    const scanX = x0;
-    const scanSvg = `
-      <g>
-        <rect x="${scanX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconScan(scanX + s / 2, botY + s / 2, iconS, "#000")}
-      </g>
-    `;
-
-    // Bottom-left #2 Stamp square (2A)
-    const stampX = x0 + s;
-    const stampSvg = `
-      <g>
-        <rect x="${stampX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconStamp(stampX + s / 2, botY + s / 2, iconS, "#000")}
-      </g>
-    `;
-
-    // Bottom-left #3 Scale square (7A)
-    const scaleX = x0 + 2 * s;
-    const scaleSvg = `
-      <g>
-        <rect x="${scaleX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconScale(scaleX + s / 2, botY + s / 2, iconS, "#000")}
-      </g>
-    `;
-
-    // Bottom-left #4 Render square (4A)
-    const renderX = x0 + 3 * s;
-    const renderSvg = `
-      <g>
-        <rect x="${renderX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconRender(renderX + s / 2, botY + s / 2, iconS, "#000")}
-      </g>
-    `;
-
-    // Bottom-right Layers square (5A)
-    const layersX = x1 - s;
-    const layersSvg = `
-      <g>
-        <rect x="${layersX}" y="${botY}" width="${s}" height="${s}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-        ${iconLayers(layersX + s / 2, botY + s / 2, iconS, "#000")}
-      </g>
-    `;
+    const buttonsSvg = btnSpecs.map((spec, idx) => {
+      const slotX = BTN_TRAY_X0 + idx * BTN_SIZE;
+      const iconCx = slotX + BTN_SIZE / 2;
+      const iconCy = SAFE_Y2 - (spec.maxY - 8) * (spec.s / 16);
+      const innerSvg = spec.icon(iconCx, iconCy, spec.s, "#000");
+      return wrapTrayButton(spec.action, id, slotX, botY, BTN_SIZE, BTN_SIZE, innerSvg, spec.label);
+    }).join("\n");
 
     return `
-      <!-- Outer structural square frame -->
-      <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-      <!-- Structural bar dividers -->
-      <line x1="${x0}" y1="${topY}" x2="${x1}" y2="${topY}" stroke="#000" stroke-width="${sw}"/>
-      <line x1="${x0}" y1="${botY}" x2="${x1}" y2="${botY}" stroke="#000" stroke-width="${sw}"/>
+      <!-- Top-left pen-fill ink color swatch circle (tangent to top & left inner quiet zone lines) -->
+      <circle cx="${SWATCH_CX}" cy="${SWATCH_CY}" r="${SWATCH_R}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
 
-      <!-- Top-left pen-fill ink color swatch circle -->
-      <circle cx="${swatchCx}" cy="${swatchCy}" r="${swatchR}" fill="#fff" stroke="#000" stroke-width="${sw}"/>
-
-      <!-- Top-right card ID number (number only) -->
-      <text x="${x1 - 0.72}" y="${y0 + s / 2 + 0.36}" text-anchor="end" fill="#000"
+      <!-- Top-right card ID number (flush to right quiet zone line, same horizontal axis as swatch circle) -->
+      <text x="${SAFE_X2}" y="${SWATCH_CY + 0.37}" text-anchor="end" fill="#000"
         font-family="${FONT_MONO}" font-size="1.05" font-weight="600">${id}</text>
 
-      <!-- Middle workspace sample (top bar title area stays pure blank paper) -->
-      ${workspaceSample(contentMode, topY + 0.3, botY - 0.3)}
+      <!-- Middle workspace sample (no printed outline or divider lines) -->
+      ${workspaceSample(contentMode, DRAW_Y + 0.3, DRAW_Y2 - 0.3)}
 
-      <!-- Square icon-only buttons -->
-      ${wrapSquareButton("scan", id, scanX, botY, s, scanSvg, "Scan")}
-      ${wrapSquareButton("stamp", id, stampX, botY, s, stampSvg, "Stamp")}
-      ${wrapSquareButton("scale", id, scaleX, botY, s, scaleSvg, "Scale")}
-      ${wrapSquareButton("render", id, renderX, botY, s, renderSvg, "Render")}
-      ${wrapSquareButton("layers", id, layersX, botY, s, layersSvg, "Layers")}
+      <!-- 5 equal gapless 3.75 x 3.75c bottom tray buttons (icons tangent to L/R/B quiet zones, padding bleeds L/B/R) -->
+      ${buttonsSvg}
     `;
   }
 
   /* =========================================================================
-   * 6. Screen-Only Overlays (Quiet Zones & Physical Dimensions in mm)
+   * 6. Screen-Only Overlays (Quiet Zones + True Drawable Area & Physical Dimensions)
    * ========================================================================= */
   function quietZoneOverlay() {
+    const drawWmm = (DRAW_W * CELL).toFixed(1);
+    const drawHmm = (DRAW_H * CELL).toFixed(1);
+    const btnGuides = Array.from({ length: 5 }, (_, i) => {
+      const bx = BTN_TRAY_X0 + i * BTN_SIZE;
+      return `<rect x="${bx}" y="${BOT_TRAY_TOP}" width="${BTN_SIZE}" height="${BTN_SIZE}" fill="rgba(0, 102, 255, 0.06)" stroke="rgba(0, 102, 255, 0.55)" stroke-width="0.06" stroke-dasharray="0.22 0.18"/>`;
+    }).join("");
     return `
       <g class="screen-overlay" pointer-events="none">
-        <!-- Outer quiet zone (1.5c outside 0..24 x 0..32 — flush with A6 L/R trim edges) -->
+        <!-- Outer quiet zone (1.5c outside 0..24 x 0..32 — flush with trim edges) -->
         <path fill="rgba(0, 118, 255, 0.13)" fill-rule="evenodd"
           d="M${-QUIET} ${-QUIET}H${GRID_W + QUIET}V${GRID_H + QUIET}H${-QUIET}Z M0 0H${GRID_W}V${GRID_H}H0Z"/>
         <rect x="${-QUIET}" y="${-QUIET}" width="${FOOT_W}" height="${FOOT_H}"
@@ -906,6 +890,19 @@
           d="M2 2H${GRID_W - 2}V${GRID_H - 2}H2Z M${SAFE_X} ${SAFE_Y}H${SAFE_X2}V${SAFE_Y2}H${SAFE_X}Z"/>
         <rect x="${SAFE_X}" y="${SAFE_Y}" width="${SAFE_W}" height="${SAFE_H}"
           fill="none" stroke="#dc2626" stroke-width="0.07" stroke-dasharray="0.28 0.20"/>
+
+        <!-- 5 gapless 3.75 x 3.75c button hit zones (L/B/R padding bleeds into quiet zone) -->
+        ${btnGuides}
+
+        <!-- True drawable area (flush L/R to quiet zones, 4 mm gap to top circle, 6 mm gap to top of buttons) -->
+        <rect x="${DRAW_X}" y="${DRAW_Y}" width="${DRAW_W}" height="${DRAW_H}"
+          fill="rgba(22, 163, 74, 0.10)" stroke="#16a34a" stroke-width="0.09" stroke-dasharray="0.34 0.22"/>
+        <text x="12.0" y="${DRAW_Y + 0.72}" text-anchor="middle" fill="#15803d"
+          font-family="${FONT_MONO}" font-size="0.48" font-weight="700">DRAWABLE AREA · ${drawWmm} × ${drawHmm} mm (FLUSH L/R)</text>
+        <text x="12.0" y="${(TOP_BAR_BOT + DRAW_Y) / 2 + 0.16}" text-anchor="middle" fill="#15803d"
+          font-family="${FONT_MONO}" font-size="0.44" font-weight="600">4.0 mm TOP GAP</text>
+        <text x="12.0" y="${(DRAW_Y2 + BOT_TRAY_TOP) / 2 + 0.16}" text-anchor="middle" fill="#15803d"
+          font-family="${FONT_MONO}" font-size="0.44" font-weight="600">6.0 mm BOTTOM GAP</text>
 
         <circle cx="12.0" cy="-0.5" r="0.15" fill="#0066ff"/>
         <circle cx="12.0" cy="2.5" r="0.15" fill="#dc2626"/>
@@ -920,13 +917,13 @@
 
   function cardDimensionOverlay() {
     // Drawn in mm inside a 101.6 x 131.7 mm card (flush to outer quiet zone)
-    const sx0 = MARKER_OX + SAFE_X * CELL;
-    const sy0 = MARKER_OY + SAFE_Y * CELL;
-    const sw = SAFE_W * CELL;
-    const sh = SAFE_H * CELL;
-    const barH = 2.60 * CELL;
-    const titleX = sx0 + barH;
-    const titleW = (SAFE_W - 2 * 2.60) * CELL;
+    const dx0 = MARKER_OX + DRAW_X * CELL;
+    const dy0 = MARKER_OY + DRAW_Y * CELL;
+    const dw = DRAW_W * CELL;
+    const dh = DRAW_H * CELL;
+    const topBarBotMm = MARKER_OY + TOP_BAR_BOT * CELL;
+    const botYmm = MARKER_OY + BOT_TRAY_TOP * CELL;
+    const btnMm = BTN_SIZE * CELL;
 
     return `
       <g class="screen-overlay" pointer-events="none" font-family="${FONT_MONO}" font-size="2.4" font-weight="700">
@@ -944,15 +941,26 @@
           <text x="0" y="0.85" text-anchor="middle" fill="#15803d">131.7 mm (5.19″)</text>
         </g>
 
-        <!-- Title zone callout -->
-        <rect x="${titleX + 1.2}" y="${sy0 + 2.0}" width="${titleW - 2.4}" height="${barH - 4.0}"
-          fill="rgba(255,255,255,0.9)" stroke="#7c3aed" stroke-width="0.22" stroke-dasharray="1.0 0.8"/>
-        <text x="${titleX + titleW / 2}" y="${sy0 + barH / 2 + 0.85}" text-anchor="middle" fill="#6d28d9" font-size="2.0">TITLE (44 × 10 mm)</text>
+        <!-- 4 mm top gap indicator -->
+        <rect x="${dx0}" y="${topBarBotMm}" width="${dw}" height="${dy0 - topBarBotMm}"
+          fill="rgba(124, 58, 237, 0.08)" stroke="#7c3aed" stroke-width="0.20" stroke-dasharray="1.0 0.8"/>
+        <text x="${dx0 + dw / 2}" y="${(topBarBotMm + dy0) / 2 + 0.65}" text-anchor="middle" fill="#6d28d9" font-size="1.85">4.0 mm TOP GAP</text>
 
-        <!-- Safe interior callout -->
-        <rect x="${sx0 + sw / 2 - 21}" y="${sy0 + sh / 2 - 2.3}" width="42" height="4.6"
-          fill="rgba(255,255,255,0.94)" stroke="#b91c1c" stroke-width="0.22"/>
-        <text x="${sx0 + sw / 2}" y="${sy0 + sh / 2 + 0.85}" text-anchor="middle" fill="#b91c1c">SAFE 64.0 × 94.1 mm</text>
+        <!-- Drawable area callout -->
+        <rect x="${dx0 + dw / 2 - 26}" y="${dy0 + dh / 2 - 4.0}" width="52" height="8.0"
+          fill="rgba(255,255,255,0.94)" stroke="#15803d" stroke-width="0.22"/>
+        <text x="${dx0 + dw / 2}" y="${dy0 + dh / 2 - 0.6}" text-anchor="middle" fill="#15803d">DRAW ${dw.toFixed(1)} × ${dh.toFixed(1)} mm</text>
+        <text x="${dx0 + dw / 2}" y="${dy0 + dh / 2 + 2.6}" text-anchor="middle" fill="#6d28d9" font-size="1.85">FLUSH L/R · 4mm T · 6mm B</text>
+
+        <!-- 6 mm bottom gap indicator -->
+        <rect x="${dx0}" y="${dy0 + dh}" width="${dw}" height="${botYmm - (dy0 + dh)}"
+          fill="rgba(124, 58, 237, 0.08)" stroke="#7c3aed" stroke-width="0.20" stroke-dasharray="1.0 0.8"/>
+        <text x="${dx0 + dw / 2}" y="${(dy0 + dh + botYmm) / 2 + 0.65}" text-anchor="middle" fill="#6d28d9" font-size="1.85">6.0 mm BOTTOM GAP</text>
+
+        <!-- Bottom button size callout -->
+        <rect x="${CARD_W / 2 - 27}" y="${botYmm + btnMm / 2 - 1.8}" width="54" height="3.6"
+          fill="rgba(255,255,255,0.94)" stroke="#0066ff" stroke-width="0.20"/>
+        <text x="${CARD_W / 2}" y="${botYmm + btnMm / 2 + 0.85}" text-anchor="middle" fill="#0055cc" font-size="1.9">5× ${btnMm.toFixed(1)} × ${btnMm.toFixed(1)} mm (0 GAP)</text>
       </g>
     `;
   }

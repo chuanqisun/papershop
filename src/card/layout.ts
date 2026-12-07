@@ -4,10 +4,21 @@
  *
  * Exact 1:1 coordinate match with docs/08-card-exp.html:
  *   SAFE area: x in [3.5, 20.5], y in [3.5, 28.5] (17 x 25 cells inside 1.5c inner quiet zone)
- *   Square buttons: 2.60 x 2.60 cells (9.8 x 9.8 mm on 4-up US Letter)
+ *   Top-left ink swatch: tangent to SAFE_X & SAFE_Y (cx=4.34, cy=4.34, r=0.78)
+ *   Bottom tray buttons (5x): equal gapless 3.75 x 3.75c (14.1 x 14.1 mm) square targets centered
+ *     on the 5 icons (icons touch L/R/B quiet zones; 0.875c L/B/R button padding bleeds into quiet zones)
+ *   Drawable canvas: flush to L/R quiet zones (3.5..20.5c), 4 mm gap below top circle, 6 mm gap above buttons
  */
 
 import type { ResolvedCamera } from "../cv/tracker.ts";
+
+/** Canonical 4-up US Letter cell pitch (mm/cell), matching docs/08-card-exp.html. */
+const CARD_CELL_MM_4UP = 203.2 / 54; // 3.76296296 mm
+const BTN_SW = 0.12;
+const SWATCH_R = 0.78;
+const ICON_VIS = 2.0;                         // 2.00 cells = 7.53 mm printed icon footprint
+const BTN_SIZE = (17.0 - ICON_VIS) / 4;       // 3.75 cells = 14.11 mm (5 equal gapless squares, symmetric around x=12)
+const BTN_PAD = (BTN_SIZE - ICON_VIS) * 0.5;  // 0.875c (3.29 mm) uniform icon padding (bleeds L/B/R into quiet zones)
 
 export const CARD_GRID = {
   W: 24,
@@ -16,12 +27,14 @@ export const CARD_GRID = {
   SAFE_Y: 3.5,
   SAFE_W: 17.0,
   SAFE_H: 25.0,
-  BUTTON_SIZE: 2.6,
+  BUTTON_W: BTN_SIZE,
+  BUTTON_H: BTN_SIZE,
+  BUTTON_SIZE: BTN_SIZE,
 } as const;
 
-/** Half-width ("radius") of a square card button in marker-cell units (1.30 cells). */
+/** Half-width ("radius") of a square card button in marker-cell units (1.875 cells). */
 export const CARD_BUTTON_RADIUS_CELLS = CARD_GRID.BUTTON_SIZE * 0.5;
-/** Expanded hold-retention radius (4x button radius = 5.20 cells) used to prevent accidental exits in hold modes. */
+/** Expanded hold-retention radius (4x button radius = 7.50 cells) used to prevent accidental exits in hold modes. */
 export const CARD_HOLD_EXIT_RADIUS_CELLS = CARD_BUTTON_RADIUS_CELLS * 4;
 
 export type CardButtonId = "scan" | "stamp" | "scale" | "render" | "delete";
@@ -46,51 +59,61 @@ export type CardInkSwatchDef = {
   sampleRatio: number;
 };
 
-const S = CARD_GRID.BUTTON_SIZE;
-const SX = CARD_GRID.SAFE_X;
-const SY = CARD_GRID.SAFE_Y;
-const SX2 = SX + CARD_GRID.SAFE_W; // 20.5
-const SY2 = SY + CARD_GRID.SAFE_H; // 28.5
+const BS = CARD_GRID.BUTTON_SIZE; // 3.75c (14.11 mm)
+const SX = CARD_GRID.SAFE_X;      // 3.50
+const SY = CARD_GRID.SAFE_Y;      // 3.50
+const SY2 = SY + CARD_GRID.SAFE_H; // 28.50
+const TOP_BAR_BOT = SY + 2 * SWATCH_R + BTN_SW; // 5.18
+const BTN_TRAY_X0 = SX - BTN_PAD;               // 2.625 (0.625c clear of left marker edge)
+const BOT_TRAY_TOP = SY2 - ICON_VIS - BTN_PAD;  // 25.625 (bottom = 29.375, 0.625c clear of bottom marker)
 
-/** Top-left pen-fill circle used to sample the card's ink color. */
+// True drawable area gaps (matching docs/08-card-exp.html): flush L/R, 4 mm top gap, 6 mm bottom gap to top of buttons
+const GAP_TOP_CELLS = 4.0 / CARD_CELL_MM_4UP;    // 1.0630c (4.0 mm)
+const GAP_BOTTOM_CELLS = 6.0 / CARD_CELL_MM_4UP; // 1.5945c (6.0 mm)
+
+/** Top-left pen-fill circle used to sample the card's ink color (outer stroke tangent to SAFE_X & SAFE_Y). */
 export const CARD_INK_SWATCH: CardInkSwatchDef = {
-  cx: SX + S / 2, // 4.80
-  cy: SY + S / 2, // 4.80
-  radius: 0.78,
+  cx: SX + SWATCH_R + BTN_SW * 0.5, // 4.34
+  cy: SY + SWATCH_R + BTN_SW * 0.5, // 4.34
+  radius: SWATCH_R,
   sampleRatio: 0.8,
 };
 
 /** Blank paper reference region in the top bar next to the swatch (for shadow/white-balance normalization). */
 export const CARD_PAPER_REF = {
-  x: SX + S + 0.6, // 6.70
-  y: SY + 0.55,    // 4.05
-  w: 2.2,
+  x: 6.2,
+  y: 3.6,
+  w: 2.6,
   h: 1.5,
 } as const;
 
-/** Capture window between the top and bottom toolbars in marker cell units. */
-export const CARD_CAPTURE_WINDOW = {
-  x: SX,                          // 3.50
-  y: SY + S,                      // 6.10
-  w: CARD_GRID.SAFE_W,            // 17.00
-  h: CARD_GRID.SAFE_H - 2 * S,    // 19.80
-} as const;
-
-/** Inner drawing canvas bounds in marker cell units (inset 0.42c from printed box walls). */
+/** Inner drawing canvas bounds in marker cell units (flush L/R to quiet zones, 4 mm top gap, 6 mm bottom gap). */
 export const CARD_CANVAS = {
-  x: SX + 0.42,                        // 3.92
-  y: SY + S + 0.42,                    // 6.52
-  w: CARD_GRID.SAFE_W - 0.84,          // 16.16
-  h: CARD_GRID.SAFE_H - 2 * S - 0.84,  // 18.96
+  x: SX,                                                              // 3.5000 (flush left quiet zone)
+  y: TOP_BAR_BOT + GAP_TOP_CELLS,                                     // 6.2430 (4.0 mm below swatch)
+  w: CARD_GRID.SAFE_W,                                                // 17.0000 (63.97 mm)
+  h: BOT_TRAY_TOP - TOP_BAR_BOT - GAP_TOP_CELLS - GAP_BOTTOM_CELLS,   // 17.7875 (66.93 mm)
 } as const;
 
-/** The 5 interactive square buttons on the GRID paper card (bottom tray). */
+/** Capture viewfinder window in marker cell units (aligned with the true drawable area). */
+export const CARD_CAPTURE_WINDOW = {
+  x: CARD_CANVAS.x,
+  y: CARD_CANVAS.y,
+  w: CARD_CANVAS.w,
+  h: CARD_CANVAS.h,
+} as const;
+
+/**
+ * The 5 interactive buttons on the GRID paper card:
+ * 5 equal gapless 3.75 x 3.75c (14.1 x 14.1 mm) squares centered on each icon,
+ * with invisible L/B/R padding (0.875c) bleeding cleanly into the inner quiet zones.
+ */
 export const CARD_BUTTONS: readonly CardButtonDef[] = [
-  { id: "scan", label: "Scan", x: SX, y: SY2 - S, w: S, h: S },
-  { id: "stamp", label: "Stamp", x: SX + S, y: SY2 - S, w: S, h: S },
-  { id: "scale", label: "Scale", x: SX + 2 * S, y: SY2 - S, w: S, h: S },
-  { id: "render", label: "Render", x: SX + 3 * S, y: SY2 - S, w: S, h: S },
-  { id: "delete", label: "Layers", x: SX2 - S, y: SY2 - S, w: S, h: S },
+  { id: "scan", label: "Scan", x: BTN_TRAY_X0 + 0 * BS, y: BOT_TRAY_TOP, w: BS, h: BS },
+  { id: "stamp", label: "Stamp", x: BTN_TRAY_X0 + 1 * BS, y: BOT_TRAY_TOP, w: BS, h: BS },
+  { id: "scale", label: "Scale", x: BTN_TRAY_X0 + 2 * BS, y: BOT_TRAY_TOP, w: BS, h: BS },
+  { id: "render", label: "Render", x: BTN_TRAY_X0 + 3 * BS, y: BOT_TRAY_TOP, w: BS, h: BS },
+  { id: "delete", label: "Layers", x: BTN_TRAY_X0 + 4 * BS, y: BOT_TRAY_TOP, w: BS, h: BS },
 ];
 
 /** Invert a row-major 3x3 matrix. Returns null if singular. */
@@ -186,7 +209,11 @@ export function pixelToMarkerCell(cam: ResolvedCamera, Hinv: ArrayLike<number>, 
   return [mx, my];
 }
 
-/** Return the card button containing marker-cell coordinate (mx, my), or null. */
+/**
+ * Return the card button containing marker-cell coordinate (mx, my), or null.
+ * The 5 equal gapless 3.75 x 3.75c (14.1 x 14.1 mm) squares already include symmetric
+ * quiet-zone bleed padding (0.875c) on the left, right, and bottom edges.
+ */
 export function hitTestCardButton(mx: number, my: number): CardButtonDef | null {
   for (const btn of CARD_BUTTONS) {
     if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
