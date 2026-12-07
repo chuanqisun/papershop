@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Card UI Icon Sheet — Scan · Stamp · Overlay · Render · Delete</title>
+<title>Card UI Icon Sheet — Scan · Stamp · Overlay · Render · Delete · Maximize</title>
 <style>
   :root {
     --bg: #e7e7e3;
@@ -373,7 +373,7 @@
     </div>
     <div class="selection-bar">
       <span>Selected:</span>
-      <span class="selection-code" id="sel-code">1A · 2A · 3A · 4A · 5A</span>
+      <span class="selection-code" id="sel-code">1A · 2A · 3A · 4A · 5A · 6A</span>
       <button class="btn-copy" id="btn-copy" type="button">Copy Picks</button>
     </div>
   </div>
@@ -393,7 +393,7 @@
     <div class="layout-map">
       <div><span>Top Left</span><strong>Ink Swatch Circle</strong></div>
       <div><span>Top Right</span><strong>Card ID (0)</strong></div>
-      <div><span>Bottom Left</span><strong id="map-bot-left">1A · 2A · 3A · 4A</strong></div>
+      <div><span>Bottom Left</span><strong id="map-bot-left">1A · 2A · 3A · 4A · 6A</strong></div>
       <div><span>Bottom Right</span><strong id="map-bot-right">5A (Delete)</strong></div>
     </div>
   </aside>
@@ -766,10 +766,83 @@
         },
       ],
     },
+
+    {
+      num: 6,
+      id: "maximize",
+      title: "Maximize",
+      slot: "Candidate Button",
+      desc: "Expand / maximize view or content to full size — distinct from Scan's corner brackets.",
+      options: [
+        {
+          letter: "A",
+          name: "Diagonal Opposite Arrows",
+          note: "Two bold opposing diagonal arrows (↗ ↙) — universal maximize / expand convention (Figma, macOS, CAD).",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <polyline points="9.4,2.0 14.0,2.0 14.0,6.6" stroke-width="1.65"/>
+              <line x1="13.5" y1="2.5" x2="9.2" y2="6.8" stroke-width="1.65"/>
+              <polyline points="6.6,14.0 2.0,14.0 2.0,9.4" stroke-width="1.65"/>
+              <line x1="2.5" y1="13.5" x2="6.8" y2="9.2" stroke-width="1.65"/>
+            </g>`,
+        },
+        {
+          letter: "B",
+          name: "Four-Corner Outward Arrows",
+          note: "Four diagonal arrows radiating into all corners — classic fullscreen / scale-up symbol.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <polyline points="1.8,5.4 1.8,1.8 5.4,1.8" stroke-width="1.5"/>
+              <line x1="2.3" y1="2.3" x2="6.0" y2="6.0" stroke-width="1.45"/>
+              <polyline points="10.6,1.8 14.2,1.8 14.2,5.4" stroke-width="1.5"/>
+              <line x1="13.7" y1="2.3" x2="10.0" y2="6.0" stroke-width="1.45"/>
+              <polyline points="14.2,10.6 14.2,14.2 10.6,14.2" stroke-width="1.5"/>
+              <line x1="13.7" y1="13.7" x2="10.0" y2="10.0" stroke-width="1.45"/>
+              <polyline points="5.4,14.2 1.8,14.2 1.8,10.6" stroke-width="1.5"/>
+              <line x1="2.3" y1="13.7" x2="6.0" y2="10.0" stroke-width="1.45"/>
+            </g>`,
+        },
+        {
+          letter: "C",
+          name: "Expand Frame + Arrow",
+          note: "Small solid inner box expanding toward the top-right corner of an outer frame (scale/zoom to fit).",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M1.8 7.6V1.8H14.2V14.2H8.4" stroke-width="1.45"/>
+              <rect x="1.8" y="9.4" width="4.8" height="4.8" fill="${fg}" stroke="none"/>
+              <polyline points="8.4,4.2 11.8,4.2 11.8,7.6" stroke-width="1.5"/>
+              <line x1="11.3" y1="4.7" x2="7.5" y2="8.5" stroke-width="1.5"/>
+            </g>`,
+        },
+        {
+          letter: "D",
+          name: "Window Maximize",
+          note: "Classic OS window maximize frame — bold solid top bar over a crisp open square.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.8" y="2.0" width="12.4" height="12.0" stroke-width="1.6"/>
+              <rect x="1.8" y="2.0" width="12.4" height="3.2" fill="${fg}" stroke="none"/>
+            </g>`,
+        },
+        {
+          letter: "E",
+          name: "Boxed Diagonal Expand",
+          note: "Framed square with opposing corner arrows inside — clean architectural CAD viewport maximize.",
+          svg: (fg) => `
+            <g stroke="${fg}" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+              <rect x="1.4" y="1.4" width="13.2" height="13.2" stroke-width="1.45"/>
+              <polyline points="8.8,3.8 12.2,3.8 12.2,7.2" stroke-width="1.45"/>
+              <line x1="11.7" y1="4.3" x2="8.6" y2="7.4" stroke-width="1.45"/>
+              <polyline points="7.2,12.2 3.8,12.2 3.8,8.8" stroke-width="1.45"/>
+              <line x1="4.3" y1="11.7" x2="7.4" y2="8.6" stroke-width="1.45"/>
+            </g>`,
+        },
+      ],
+    },
   ];
 
   // Current selection (default A for every row)
-  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A" };
+  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A", 6: "A" };
 
   function getOption(num, letter) {
     const g = ICON_GROUPS.find((x) => x.num === num);
@@ -869,12 +942,14 @@
     const overlayOpt = getOption(3, picks[3]);
     const renderOpt = getOption(4, picks[4]);
     const delOpt = getOption(5, picks[5]);
+    const maxOpt = getOption(6, picks[6]);
 
     const botLeft = [
       { x: x0 + 0 * s, opt: scanOpt },
       { x: x0 + 1 * s, opt: stampOpt },
       { x: x0 + 2 * s, opt: overlayOpt },
       { x: x0 + 3 * s, opt: renderOpt },
+      { x: x0 + 4 * s, opt: maxOpt },
     ];
     const delX = x1 - s;
 
@@ -912,9 +987,9 @@
       </svg>
     `;
 
-    const summary = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]} · 5${picks[5]}`;
+    const summary = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]} · 5${picks[5]} · 6${picks[6]}`;
     document.getElementById("sel-code").textContent = summary;
-    document.getElementById("map-bot-left").textContent = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]}`;
+    document.getElementById("map-bot-left").textContent = `1${picks[1]} · 2${picks[2]} · 3${picks[3]} · 4${picks[4]} · 6${picks[6]}`;
     document.getElementById("map-bot-right").textContent = `5${picks[5]} (Delete)`;
   }
 

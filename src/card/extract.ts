@@ -31,6 +31,8 @@ export type InkExtractOptions = {
   minSwatchStrength?: number;
   /** Physical width of one fiducial grid cell in mm (default 3.76 mm for 4-up card). */
   cellMm?: number;
+  /** Additional inset from the left, top, and right borders to ignore during ink extraction, in mm (default 2 mm). */
+  edgeIgnoreMm?: number;
   /** Additional bottom margin of the drawing area to ignore during ink extraction, in mm (default 8 mm). */
   bottomIgnoreMm?: number;
 };
@@ -187,6 +189,7 @@ export class CardInkExtractor {
   minCosine: number;
   minSwatchStrength: number;
   cellMm: number;
+  edgeIgnoreMm: number;
   bottomIgnoreMm: number;
 
   private ctrlU = new Float32Array((CTRL_COLS + 1) * (CTRL_ROWS + 1));
@@ -215,6 +218,7 @@ export class CardInkExtractor {
     this.minCosine = options.minCosine ?? 0.78;
     this.minSwatchStrength = options.minSwatchStrength ?? 0.2;
     this.cellMm = options.cellMm ?? 3.76;
+    this.edgeIgnoreMm = options.edgeIgnoreMm ?? 2;
     this.bottomIgnoreMm = options.bottomIgnoreMm ?? 8;
 
     const n = this.width * this.height;
@@ -550,22 +554,27 @@ export class CardInkExtractor {
 
     // 5. Illumination-invariant absorption matched filter (prioritizes continuous thin-stroke preservation
     //    under 4:2:0 chroma subsampling while still rejecting opposite-hue occluders).
-    //    Also ignores the bottom `bottomIgnoreMm` (default 8 mm) of the drawing area above the bottom toolbar
-    //    so fingers hovering near the buttons do not leak into extracted ink.
+    //    Also ignores `edgeIgnoreMm` (default 2 mm) from the left/top/right borders and
+    //    `bottomIgnoreMm` (default 8 mm) from the bottom toolbar border.
     const alphaBuf = this.alphaBuf;
     const sMin = this.minStrength;
     const sSpan = Math.max(0.05, this.fullStrength - sMin);
     const cosGate = swatchChromaRatio > 0.15 ? this.minCosine : Math.min(this.minCosine, 0.74);
     const minChromaRatio = -0.05;
-    const canvasHeightMm = CARD_CANVAS.h * Math.max(0.1, this.cellMm);
-    const ignoreFrac = Math.max(0, Math.min(1, this.bottomIgnoreMm / canvasHeightMm));
-    const activeRows = Math.max(0, Math.min(h, Math.round(h * (1 - ignoreFrac))));
+    const cellMm = Math.max(0.1, this.cellMm);
+    const canvasWidthMm = CARD_CANVAS.w * cellMm;
+    const canvasHeightMm = CARD_CANVAS.h * cellMm;
+    const padX = Math.max(0, Math.min(w >> 1, Math.round((this.edgeIgnoreMm / canvasWidthMm) * w)));
+    const padTop = Math.max(0, Math.min(h, Math.round((this.edgeIgnoreMm / canvasHeightMm) * h)));
+    const padBottom = Math.max(0, Math.min(h - padTop, Math.round((this.bottomIgnoreMm / canvasHeightMm) * h)));
+    const xStart = padX;
+    const xEnd = Math.max(xStart, w - padX);
+    const yStart = padTop;
+    const yEnd = Math.max(yStart, h - padBottom);
 
-    for (let y = activeRows; y < h; y++) {
-      alphaBuf.fill(0, y * w, (y + 1) * w);
-    }
+    alphaBuf.fill(0);
 
-    for (let y = 0; y < activeRows; y++) {
+    for (let y = yStart; y < yEnd; y++) {
       const fy = y * 0.5;
       const by0 = Math.min(bh - 1, fy | 0);
       const by1 = Math.min(bh - 1, by0 + 1);
@@ -574,7 +583,7 @@ export class CardInkExtractor {
       const br1 = by1 * bw;
       const row = y * w;
 
-      for (let x = 0; x < w; x++) {
+      for (let x = xStart; x < xEnd; x++) {
         const fx = x * 0.5;
         const bx0 = Math.min(bw - 1, fx | 0);
         const bx1 = Math.min(bw - 1, bx0 + 1);
