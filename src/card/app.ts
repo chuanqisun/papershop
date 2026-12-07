@@ -11,7 +11,7 @@
  */
 
 import { FrameGrabber, type GrabResult, listCameras, loadTracker, openCamera } from "../cv/browser.ts";
-import { type HandDetection, type HandFrameResult, HandTracker } from "../cv/hand.ts";
+import { type HandDetection, type Handedness, type HandFrameResult, HandTracker } from "../cv/hand.ts";
 import defaultIntrinsics from "../cv/intrinsics.json";
 import { type CameraIntrinsics, type Marker, type MarkerTracker, type ResolvedCamera, resolveCamera } from "../cv/tracker.ts";
 import {
@@ -45,9 +45,10 @@ import {
   pixelToMarkerCell,
 } from "./layout.ts";
 import {
-  loadSavedFalKey,
+  getDevGeminiKey,
+  loadSavedGeminiKey,
   renderCardToPixelArt,
-  saveFalKey,
+  saveGeminiKey,
 } from "./render.ts";
 import {
   createScaleSession,
@@ -57,6 +58,14 @@ import {
   type ScaleSession,
   updateScaleSession,
 } from "./scale.ts";
+import {
+  getDevElevenLabsKey,
+  loadSavedElevenLabsKey,
+  MicPcmCapturer,
+  saveElevenLabsKey,
+  startVoiceCapture,
+  type VoiceCaptureHandle,
+} from "./voice.ts";
 
 /* ---- Card button event hooks ---- */
 
@@ -73,7 +82,7 @@ const cardEventHandlers: CardEventHandlers = {
     // Two-finger distance scaling & 1000 ms solo-hold reset are handled in the CV loop.
   },
   render(_event) {
-    // FLUX.3 Klein pixel-art rendering is handled in the CV loop when the event fires.
+    // Voice-prompted Gemini 3.1 Flash Lite Image rendering is handled in the CV loop when the event fires.
   },
   delete(_event) {
     // Clearing assigned scanned content is handled in the CV loop when the event fires.
@@ -114,9 +123,10 @@ const idsIn = $<HTMLInputElement>("ids");
 const dwellIn = $<HTMLInputElement>("dwell");
 const showInkCb = $<HTMLInputElement>("showInk");
 const showHandsCb = $<HTMLInputElement>("showHands");
-const falKeyIn = $<HTMLInputElement>("falKey");
-const saveFalKeyBtn = $<HTMLButtonElement>("saveFalKey");
-const falKeyStatusEl = $("falKeyStatus");
+const geminiKeyIn = $<HTMLInputElement>("geminiKey");
+const elevenLabsKeyIn = $<HTMLInputElement>("elevenLabsKey");
+const saveApiKeysBtn = $<HTMLButtonElement>("saveApiKeys");
+const apiKeyStatusEl = $("apiKeyStatus");
 const resetPlaneBtn = $<HTMLButtonElement>("resetPlane");
 const toggleBtn = $<HTMLButtonElement>("toggle");
 const clearPrintsBtn = $<HTMLButtonElement>("clearPrints");
@@ -157,54 +167,118 @@ type CardInkLayer = {
   inkPixels: number;
 };
 
+type VoiceRenderSession = {
+  markerId: number;
+  hand: Handedness;
+  generation: number;
+  startedAtMs: number;
+  lastHoveredMs: number;
+  lastCardSeenMs: number;
+  srcCanvas: HTMLCanvasElement;
+  srcWidthMm: number;
+  srcHeightMm: number;
+  preserveColor: boolean;
+  geminiKey: string;
+  handle: VoiceCaptureHandle;
+  released: boolean;
+};
+
 const cardInkLayers = new Map<number, CardInkLayer>();
 const printBursts = new Map<number, InkBurstAccumulator>();
 const capturedByCard = new Map<number, CapturedCardContent>();
 const scaleByCard = new Map<number, number>();
 const renderingCardIds = new Set<number>();
 const renderGeneration = new Map<number, number>();
+const renderAbortControllers = new Map<number, AbortController>();
 const printedInstances: InkInstance[] = [];
+const micCapturer = new MicPcmCapturer();
 let captureSession: CaptureSession | null = null;
 let scaleSession: ScaleSession | null = null;
+let voiceRenderSession: VoiceRenderSession | null = null;
 let nextPrintId = 1;
 
-function initFalKeyUi(): void {
-  const saved = loadSavedFalKey();
-  if (saved) {
-    falKeyIn.value = saved;
-    falKeyStatusEl.textContent = "saved";
-  }
-  // Keep readonly until user explicitly focuses/clicks to block password-manager autofill prompts.
-  const unlock = () => {
-    if (falKeyIn.readOnly) falKeyIn.readOnly = false;
-  };
-  falKeyIn.addEventListener("pointerdown", unlock);
-  falKeyIn.addEventListener("focus", unlock);
-  falKeyIn.addEventListener("input", () => {
-    falKeyStatusEl.textContent = "";
-  });
+function initApiKeyUi(): void {
+  const savedGemini = loadSavedGeminiKey();
+  const savedEleven = loadSavedElevenLabsKey();
+  const devGemini = getDevGeminiKey();
+  const devEleven = getDevElevenLabsKey();
 
-  const commitKey = () => {
-    const val = falKeyIn.value.trim();
-    saveFalKey(val);
-    falKeyStatusEl.textContent = val ? "saved" : "cleared";
-    if (val && errorEl.textContent.includes("fal.ai")) errorEl.textContent = "";
-  };
-  saveFalKeyBtn.addEventListener("click", commitKey);
-  falKeyIn.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitKey();
-      falKeyIn.blur();
+  if (savedGemini) geminiKeyIn.value = savedGemini;
+  else if (devGemini) geminiKeyIn.placeholder = "Gemini (.env ready)";
+
+  if (savedEleven) elevenLabsKeyIn.value = savedEleven;
+  else if (devEleven) elevenLabsKeyIn.placeholder = "11Labs (.env ready)";
+
+  const hasGemini = Boolean(savedGemini || devGemini);
+  const hasEleven = Boolean(savedEleven || devEleven);
+  if (savedGemini && savedEleven) {
+    apiKeyStatusEl.textContent = "saved";
+  } else if (hasGemini && hasEleven) {
+    apiKeyStatusEl.textContent = "ready (.env)";
+  }
+
+  // Keep readonly until user explicitly focuses/clicks to block password-manager autofill prompts.
+  for (const input of [geminiKeyIn, elevenLabsKeyIn]) {
+    const unlock = () => {
+      if (input.readOnly) input.readOnly = false;
+    };
+    input.addEventListener("pointerdown", unlock);
+    input.addEventListener("focus", unlock);
+    input.addEventListener("input", () => {
+      apiKeyStatusEl.textContent = "";
+    });
+  }
+
+  const commitKeys = () => {
+    const gVal = geminiKeyIn.value.trim();
+    const eVal = elevenLabsKeyIn.value.trim();
+    saveGeminiKey(gVal);
+    saveElevenLabsKey(eVal);
+    if (gVal || eVal) {
+      apiKeyStatusEl.textContent = "saved";
+    } else if (getDevGeminiKey() || getDevElevenLabsKey()) {
+      apiKeyStatusEl.textContent = "using .env";
+    } else {
+      apiKeyStatusEl.textContent = "cleared";
     }
-  });
+    if (getActiveGeminiKey() && getActiveElevenLabsKey() && errorEl.textContent.includes("API key")) {
+      errorEl.textContent = "";
+    }
+  };
+  saveApiKeysBtn.addEventListener("click", commitKeys);
+  for (const input of [geminiKeyIn, elevenLabsKeyIn]) {
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitKeys();
+        input.blur();
+      }
+    });
+  }
 }
 
-function getActiveFalKey(): string {
-  return falKeyIn.value.trim() || loadSavedFalKey();
+function getActiveGeminiKey(): string {
+  return geminiKeyIn.value.trim() || loadSavedGeminiKey() || getDevGeminiKey();
+}
+
+function getActiveElevenLabsKey(): string {
+  return elevenLabsKeyIn.value.trim() || loadSavedElevenLabsKey() || getDevElevenLabsKey();
+}
+
+function cancelVoiceRenderSession(markerId?: number): void {
+  if (!voiceRenderSession) return;
+  if (markerId !== undefined && voiceRenderSession.markerId !== markerId) return;
+  const session = voiceRenderSession;
+  voiceRenderSession = null;
+  session.handle.abort();
 }
 
 function bumpRenderGeneration(markerId: number): number {
+  const prevCtrl = renderAbortControllers.get(markerId);
+  if (prevCtrl) {
+    prevCtrl.abort();
+    renderAbortControllers.delete(markerId);
+  }
   const next = (renderGeneration.get(markerId) ?? 0) + 1;
   renderGeneration.set(markerId, next);
   return next;
@@ -384,8 +458,19 @@ function appendEventLog(ev: CardButtonEvent, detail?: string): void {
   eventCount++;
   const time = new Date().toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const li = document.createElement("li");
-  const suffix = detail ? ` <span class="ev-hand">${detail}</span>` : ` <span class="ev-hand">${ev.hand}</span>`;
-  li.innerHTML = `<span class="ev-time">${time}</span> <span class="ev-card">CARD ${ev.markerId}</span> <span class="ev-btn">${ev.button.toUpperCase()}</span>${suffix}`;
+  const timeSpan = document.createElement("span");
+  timeSpan.className = "ev-time";
+  timeSpan.textContent = time;
+  const cardSpan = document.createElement("span");
+  cardSpan.className = "ev-card";
+  cardSpan.textContent = `CARD ${ev.markerId}`;
+  const btnSpan = document.createElement("span");
+  btnSpan.className = "ev-btn";
+  btnSpan.textContent = ev.button.toUpperCase();
+  const tailSpan = document.createElement("span");
+  tailSpan.className = "ev-hand";
+  tailSpan.textContent = detail ?? ev.hand;
+  li.append(timeSpan, cardSpan, btnSpan, tailSpan);
   eventsEl.prepend(li);
   while (eventsEl.children.length > MAX_LOG_ITEMS) {
     eventsEl.lastElementChild?.remove();
@@ -447,6 +532,9 @@ async function start(): Promise<void> {
     video.srcObject = stream;
     await video.play();
 
+    // Pre-warm microphone inside the Start click user gesture so recording at t=1000ms has zero startup lag.
+    void micCapturer.warmup().catch(() => {});
+
     grabber = new FrameGrabber(tracker, video);
     tracker.reset();
     hover.reset();
@@ -454,6 +542,7 @@ async function start(): Promise<void> {
     cardInkLayers.clear();
     captureSession = null;
     scaleSession = null;
+    cancelVoiceRenderSession();
     for (const acc of printBursts.values()) acc.reset();
     renderCardsPanel([]);
     running = true;
@@ -475,6 +564,10 @@ function stop(): void {
   hover.reset();
   captureSession = null;
   scaleSession = null;
+  cancelVoiceRenderSession();
+  micCapturer.dispose();
+  for (const ctrl of renderAbortControllers.values()) ctrl.abort();
+  renderAbortControllers.clear();
   for (const acc of printBursts.values()) acc.reset();
   if (lastDeskView) drawStaticOverlay(lastDeskView);
   toggleBtn.textContent = "Start";
@@ -494,7 +587,11 @@ for (const el of [cameraSel, resSel]) {
 }
 
 navigator.mediaDevices?.addEventListener("devicechange", () => void refreshCameras());
-window.addEventListener("beforeunload", () => handTracker?.close());
+window.addEventListener("beforeunload", () => {
+  cancelVoiceRenderSession();
+  micCapturer.dispose();
+  handTracker?.close();
+});
 
 /* ---- Main CV Loop ---- */
 
@@ -541,12 +638,15 @@ function renderCardsPanel(visibleIds: readonly number[]): void {
       const li = document.createElement("li");
       if (!visible.has(id)) li.className = "card-stale";
       const hex = st ? st.color.hex : "#ffffff";
+      const isListening = voiceRenderSession?.markerId === id;
       const isRendering = renderingCardIds.has(id);
-      const badge = isRendering
-        ? `<span class="cap-badge" style="background:#d97706">RENDER…</span>`
-        : cap
-          ? `<span class="cap-badge">${cap.kind === "rendered" ? "PIXEL" : "SCAN"}</span>`
-          : "";
+      const badge = isListening
+        ? `<span class="cap-badge" style="background:#dc2626">${voiceRenderSession!.released ? "STT…" : "● REC"}</span>`
+        : isRendering
+          ? `<span class="cap-badge" style="background:#d97706">RENDER…</span>`
+          : cap
+            ? `<span class="cap-badge">${cap.kind === "rendered" ? "PIXEL" : "SCAN"}</span>`
+            : "";
       const scaleBadge = Math.abs(sc - 1) >= 0.015 ? `<span class="scale-badge">${sc.toFixed(2)}×</span>` : "";
       const right = st ? `<span class="ink-rgb">${st.color.r},${st.color.g},${st.color.b}</span>` : "";
       li.innerHTML =
@@ -748,19 +848,29 @@ async function loop(): Promise<void> {
             cardEventHandlers.scale(ev);
           } else if (ev.button === "render") {
             const marker = markerById.get(ev.markerId);
-            const apiKey = getActiveFalKey();
-            if (!apiKey) {
-              errorEl.textContent = "Enter and save your fal.ai API key in the toolbar before rendering.";
+            const geminiKey = getActiveGeminiKey();
+            const elevenLabsKey = getActiveElevenLabsKey();
+            if (!geminiKey || !elevenLabsKey) {
+              const missing = [!geminiKey ? "Gemini" : "", !elevenLabsKey ? "ElevenLabs" : ""].filter(Boolean).join(" & ");
+              errorEl.textContent = `Enter and save your ${missing} API key in the toolbar before voice rendering.`;
               appendEventLog(ev, "NO API KEY");
-            } else if (marker && !renderingCardIds.has(ev.markerId)) {
+            } else if (
+              marker &&
+              !captureSession &&
+              !scaleSession &&
+              !voiceRenderSession &&
+              !renderingCardIds.has(ev.markerId)
+            ) {
               let srcCanvas: HTMLCanvasElement | null = null;
               let srcW = 0;
               let srcH = 0;
+              let preserveColor = false;
               const existing = capturedByCard.get(ev.markerId);
               if (existing) {
                 srcCanvas = existing.canvas;
                 srcW = existing.widthMm;
                 srcH = existing.heightMm;
+                preserveColor = existing.kind === "rendered";
               } else {
                 const pose = cardCanvasDeskTransform(view, marker.H);
                 const acc = printBursts.get(ev.markerId);
@@ -796,36 +906,97 @@ async function loop(): Promise<void> {
               } else {
                 const targetId = ev.markerId;
                 const gen = bumpRenderGeneration(targetId);
-                renderingCardIds.add(targetId);
+                // Start recording & buffering PCM16 immediately at t=1000ms while ElevenLabs connects concurrently.
+                const handle = startVoiceCapture(micCapturer, elevenLabsKey);
+                const session: VoiceRenderSession = {
+                  markerId: targetId,
+                  hand: ev.hand,
+                  generation: gen,
+                  startedAtMs: now,
+                  lastHoveredMs: now,
+                  lastCardSeenMs: now,
+                  srcCanvas,
+                  srcWidthMm: srcW,
+                  srcHeightMm: srcH,
+                  preserveColor,
+                  geminiKey,
+                  handle,
+                  released: false,
+                };
+                voiceRenderSession = session;
                 errorEl.textContent = "";
-                appendEventLog(ev, "RENDERING…");
+                appendEventLog(ev, "● LISTENING…");
                 renderCardsPanel(grab.markers.map((m) => m.id));
-                void renderCardToPixelArt(targetId, srcCanvas, srcW, srcH, apiKey, performance.now())
-                  .then((rendered) => {
+
+                void handle.result
+                  .then((rawTranscript) => {
+                    if (voiceRenderSession === session) voiceRenderSession = null;
                     if (renderGeneration.get(targetId) !== gen) return;
-                    capturedByCard.set(targetId, rendered);
+
+                    const prompt = rawTranscript.trim();
+                    const preview = prompt.length > 36 ? `${prompt.slice(0, 35)}…` : prompt;
                     appendEventLog(
-                      { markerId: targetId, button: "render", hand: ev.hand, timestampMs: performance.now() },
-                      `PIXEL ${Math.round(rendered.widthMm)}×${Math.round(rendered.heightMm)}mm`,
+                      { markerId: targetId, button: "render", hand: session.hand, timestampMs: performance.now() },
+                      prompt ? `"${preview}"` : "DEFAULT STYLE",
                     );
+
+                    const abortCtrl = new AbortController();
+                    renderAbortControllers.set(targetId, abortCtrl);
+                    renderingCardIds.add(targetId);
+                    renderCardsPanel([]);
+
+                    return renderCardToPixelArt({
+                      markerId: targetId,
+                      sourceCanvas: session.srcCanvas,
+                      sourceWidthMm: session.srcWidthMm,
+                      sourceHeightMm: session.srcHeightMm,
+                      apiKey: session.geminiKey,
+                      userPrompt: prompt,
+                      nowMs: performance.now(),
+                      preserveColor: session.preserveColor,
+                      signal: abortCtrl.signal,
+                    })
+                      .then((rendered) => {
+                        if (renderGeneration.get(targetId) !== gen) return;
+                        capturedByCard.set(targetId, rendered);
+                        appendEventLog(
+                          { markerId: targetId, button: "render", hand: session.hand, timestampMs: performance.now() },
+                          `PIXEL ${Math.round(rendered.widthMm)}×${Math.round(rendered.heightMm)}mm`,
+                        );
+                      })
+                      .catch((err) => {
+                        if (renderGeneration.get(targetId) !== gen) return;
+                        if ((err as DOMException)?.name === "AbortError") return;
+                        const msg = String((err as Error)?.message ?? err);
+                        errorEl.textContent = msg;
+                        appendEventLog(
+                          { markerId: targetId, button: "render", hand: session.hand, timestampMs: performance.now() },
+                          "RENDER ERROR",
+                        );
+                      })
+                      .finally(() => {
+                        if (renderAbortControllers.get(targetId) === abortCtrl) {
+                          renderAbortControllers.delete(targetId);
+                        }
+                        renderingCardIds.delete(targetId);
+                      });
                   })
                   .catch((err) => {
+                    if (voiceRenderSession === session) voiceRenderSession = null;
                     if (renderGeneration.get(targetId) !== gen) return;
+                    if ((err as DOMException)?.name === "AbortError") return;
                     const msg = String((err as Error)?.message ?? err);
                     errorEl.textContent = msg;
                     appendEventLog(
-                      { markerId: targetId, button: "render", hand: ev.hand, timestampMs: performance.now() },
-                      "ERROR",
+                      { markerId: targetId, button: "render", hand: session.hand, timestampMs: performance.now() },
+                      "STT ERROR",
                     );
-                  })
-                  .finally(() => {
-                    renderingCardIds.delete(targetId);
-                    renderCardsPanel(grab.markers.map((m) => m.id));
                   });
               }
             }
             cardEventHandlers.render(ev);
           } else if (ev.button === "delete") {
+            cancelVoiceRenderSession(ev.markerId);
             bumpRenderGeneration(ev.markerId);
             renderingCardIds.delete(ev.markerId);
             const hadCap = capturedByCard.delete(ev.markerId);
@@ -967,6 +1138,31 @@ async function loop(): Promise<void> {
           }
         }
 
+        // 6. Advance active Voice Render session: record while finger holds Render, commit STT on hand removal.
+        if (voiceRenderSession && !voiceRenderSession.released) {
+          const vid = voiceRenderSession.markerId;
+          const vMarker = markerById.get(vid);
+          if (vMarker) {
+            voiceRenderSession.lastCardSeenMs = now;
+          }
+          const stillOnRender = samples.some((s) => s.markerId === vid && s.button === "render");
+          if (stillOnRender) {
+            voiceRenderSession.lastHoveredMs = now;
+          }
+          const released =
+            (vMarker !== undefined && now - voiceRenderSession.lastHoveredMs > 180) ||
+            now - voiceRenderSession.lastCardSeenMs > 450;
+          if (released) {
+            voiceRenderSession.released = true;
+            voiceRenderSession.handle.finish();
+            appendEventLog(
+              { markerId: vid, button: "render", hand: voiceRenderSession.hand, timestampMs: now },
+              "TRANSCRIBING…",
+            );
+            renderCardsPanel(grab.markers.map((m) => m.id));
+          }
+        }
+
         drawTopDownOverlay(grab, handRes, cam, view, active, now);
 
         win.frames++;
@@ -991,11 +1187,15 @@ async function loop(): Promise<void> {
             ? `SCAN ACTIVE (card #${captureSession.markerId}) · perspective locked`
             : scaleSession
               ? `SCALE ACTIVE (card #${scaleSession.markerId}) · ${scaleSession.currentScale.toFixed(2)}×${scaleSession.hadOtherFinger ? "" : " · hold alone 1s to reset"}`
-              : renderingCardIds.size > 0
-                ? `RENDERING PIXEL ART (card #${[...renderingCardIds].join(", #")}) via fal.ai…`
-                : view.locked
-                  ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
-                  : "waiting for card pose (180° flat fallback)...";
+              : voiceRenderSession
+                ? voiceRenderSession.released
+                  ? `TRANSCRIBING VOICE PROMPT (card #${voiceRenderSession.markerId}) via ElevenLabs…`
+                  : `● VOICE RECORDING (card #${voiceRenderSession.markerId}) · ${voiceRenderSession.handle.state === "streaming" ? "live STT" : "buffering audio"} · lift finger to render`
+                : renderingCardIds.size > 0
+                  ? `RENDERING PIXEL ART (card #${[...renderingCardIds].join(", #")}) via Gemini 3.1 Flash Lite Image…`
+                  : view.locked
+                    ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
+                    : "waiting for card pose (180° flat fallback)...";
           statsEl.textContent =
             `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
             `marker ${win.markerAvg.toFixed(1)} ms | hand ${win.handAvg.toFixed(1)} ms (${handTracker.delegate}) | ` +
@@ -1089,24 +1289,29 @@ function drawCardUiTopDown(
     const tx = Math.min(c0[0], c1[0], c2[0], c3[0]);
     const ty = Math.min(c0[1], c1[1], c2[1], c3[1]) - 18;
     const cap = capturedByCard.get(marker.id);
+    const isVoiceActive = voiceRenderSession?.markerId === marker.id;
     const isRendering = renderingCardIds.has(marker.id);
     const cardScale = getCardScale(marker.id);
     const showScaleBadge = Math.abs(cardScale - 1) >= 0.015;
     ctx.font = "bold 12px ui-monospace, monospace";
     const idText = `#${marker.id}`;
-    const baseW = isRendering || cap || ink ? 114 : 52;
+    const baseW = isVoiceActive || isRendering || cap || ink ? 114 : 52;
     const scaleW = showScaleBadge ? 48 : 0;
-    ctx.fillStyle = isRendering
-      ? "rgba(217, 119, 6, 0.92)"
-      : cap
-        ? cap.kind === "rendered"
-          ? "rgba(16, 128, 96, 0.90)"
-          : "rgba(0, 100, 185, 0.88)"
-        : "rgba(0, 0, 0, 0.78)";
+    ctx.fillStyle = isVoiceActive
+      ? "rgba(220, 38, 38, 0.94)"
+      : isRendering
+        ? "rgba(217, 119, 6, 0.92)"
+        : cap
+          ? cap.kind === "rendered"
+            ? "rgba(16, 128, 96, 0.90)"
+            : "rgba(0, 100, 185, 0.88)"
+          : "rgba(0, 0, 0, 0.78)";
     ctx.fillRect(tx, ty, baseW, 16);
     ctx.fillStyle = "#fff";
     ctx.fillText(idText, tx + 5, ty + 12);
-    if (isRendering) {
+    if (isVoiceActive) {
+      ctx.fillText(voiceRenderSession!.released ? "STT…" : "● REC", tx + 42, ty + 12);
+    } else if (isRendering) {
       ctx.fillText("RENDER…", tx + 42, ty + 12);
     } else if (cap) {
       ctx.fillText(cap.kind === "rendered" ? "PIXEL ART" : "SCANNED", tx + 42, ty + 12);
@@ -1152,9 +1357,16 @@ function drawCardUiTopDown(
 
     const st = hoverMap.get(`${marker.id}:${btn.id}`);
     const center = cellToScreen(view, marker.H, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+    const isVoiceRec = voiceRenderSession?.markerId === marker.id && btn.id === "render";
 
     drawTopDownQuad([p0, p1, p2, p3]);
-    if (st) {
+    if (isVoiceRec) {
+      ctx.fillStyle = "rgba(239, 68, 68, 0.34)";
+      ctx.fill();
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    } else if (st) {
       const justFired = st.triggered && now - st.triggeredAtMs < 450;
       ctx.fillStyle = st.triggered
         ? justFired
@@ -1184,23 +1396,25 @@ function drawCardUiTopDown(
         !capturedByCard.has(marker.id) &&
         st.elapsedMs >= hover.dwellMs * 0.5;
       const burstFrames = isBursting ? (printBursts.get(marker.id)?.frameCount ?? 0) : 0;
-      const ringColor = isScanningCap
-        ? "#00e5ff"
-        : isScaling
-          ? scaleSession!.resetTriggered
-            ? "#00e676"
-            : isScaleSoloResetting
-              ? "#ffab00"
-              : "#c084fc"
-          : st.triggered
-            ? "#00e676"
-            : isBursting
-              ? "#ffab00"
-              : "#00e5ff";
+      const ringColor = isVoiceRec
+        ? "#ef4444"
+        : isScanningCap
+          ? "#00e5ff"
+          : isScaling
+            ? scaleSession!.resetTriggered
+              ? "#00e676"
+              : isScaleSoloResetting
+                ? "#ffab00"
+                : "#c084fc"
+            : st.triggered
+              ? "#00e676"
+              : isBursting
+                ? "#ffab00"
+                : "#00e5ff";
 
       const ringProgress = isScaleSoloResetting ? scaleSession!.resetProgress : st.progress;
 
-      const r = 18;
+      const r = isVoiceRec ? 18 + Math.sin(now * 0.012) * 2.5 : 18;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
@@ -1213,19 +1427,23 @@ function drawCardUiTopDown(
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      const label = isScanningCap
-        ? "PAN TO SCAN"
-        : isScaling
-          ? scaleSession!.resetTriggered
-            ? "RESET 1.00× ✓"
-            : isScaleSoloResetting
-              ? `RESET ${Math.round(scaleSession!.resetProgress * 100)}%`
-              : `SCALE ${scaleSession!.currentScale.toFixed(2)}×`
-          : st.triggered
-            ? `${btn.label.toUpperCase()} ✓`
-            : isBursting
-              ? `SAMPLING ${burstFrames}f`
-              : `${btn.label.toUpperCase()} ${Math.round(st.progress * 100)}%`;
+      const label = isVoiceRec
+        ? voiceRenderSession!.handle.state === "streaming"
+          ? "● SPEAK"
+          : "● REC"
+        : isScanningCap
+          ? "PAN TO SCAN"
+          : isScaling
+            ? scaleSession!.resetTriggered
+              ? "RESET 1.00× ✓"
+              : isScaleSoloResetting
+                ? `RESET ${Math.round(scaleSession!.resetProgress * 100)}%`
+                : `SCALE ${scaleSession!.currentScale.toFixed(2)}×`
+            : st.triggered
+              ? `${btn.label.toUpperCase()} ✓`
+              : isBursting
+                ? `SAMPLING ${burstFrames}f`
+                : `${btn.label.toUpperCase()} ${Math.round(st.progress * 100)}%`;
       ctx.font = "bold 11px ui-monospace, monospace";
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
@@ -1428,6 +1646,61 @@ function drawScaleHudOverlay(session: ScaleSession, view: DeskPlaneView): void {
   ctx.restore();
 }
 
+function drawVoiceHudOverlay(session: VoiceRenderSession, view: DeskPlaneView, now: number): void {
+  const hudW = Math.min(480, view.canvasW - 28);
+  const hudH = 58;
+  const hudX = Math.round((view.canvasW - hudW) * 0.5);
+  const hudY = 14;
+  const elapsedSec = ((now - session.startedAtMs) / 1000).toFixed(1);
+  const st = session.handle.state;
+  const isCommitting = session.released || st === "committing";
+  const accent = isCommitting ? "#ffab00" : "#ef4444";
+
+  ctx.save();
+  ctx.fillStyle = "rgba(12, 14, 18, 0.90)";
+  ctx.fillRect(hudX, hudY, hudW, hudH);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(hudX, hudY, hudW, hudH);
+
+  // Header line: card ID, recording/transcribing status, elapsed & connection state
+  const connLabel = isCommitting
+    ? "COMMITTING STT…"
+    : st === "streaming"
+      ? `LIVE · ${elapsedSec}s`
+      : `BUFFERING ${(session.handle.bufferedBytes / 1024).toFixed(0)} KB · ${elapsedSec}s`;
+  ctx.font = "bold 12px ui-monospace, monospace";
+  ctx.fillStyle = accent;
+  ctx.fillText(`● CARD #${session.markerId} · ${connLabel}`, hudX + 10, hudY + 18);
+
+  // Mic audio level bar (top right)
+  const barW = 72;
+  const barH = 6;
+  const barX = hudX + hudW - barW - 10;
+  const barY = hudY + 11;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = accent;
+  ctx.fillRect(barX, barY, barW * (isCommitting ? 1 : session.handle.audioLevel), barH);
+
+  // Live partial transcript line
+  const rawText = session.handle.partialTranscript.trim();
+  const display = rawText
+    ? `"${rawText}"`
+    : isCommitting
+      ? "Finalizing speech transcript…"
+      : "Speak prompt now — lift finger to render…";
+  ctx.font = "12px ui-monospace, monospace";
+  ctx.fillStyle = rawText ? "#ffffff" : "rgba(255, 255, 255, 0.65)";
+  const maxTextW = hudW - 20;
+  let clipped = display;
+  while (clipped.length > 8 && ctx.measureText(clipped).width > maxTextW) {
+    clipped = `…${clipped.slice(2)}`;
+  }
+  ctx.fillText(clipped, hudX + 10, hudY + 42);
+  ctx.restore();
+}
+
 function drawTopDownOverlay(
   grab: GrabResult,
   handRes: HandFrameResult,
@@ -1482,13 +1755,16 @@ function drawTopDownOverlay(
     }
   }
 
-  // 3. Active Scan bounding rectangle & Scale HUD overlays
+  // 3. Active Scan bounding rectangle, Scale HUD & Voice Render HUD overlays
   if (captureSession) {
     const capMarker = grab.markers.find((m) => m.id === captureSession!.markerId);
     drawCaptureScanOverlay(captureSession, capMarker, now);
   }
   if (scaleSession) {
     drawScaleHudOverlay(scaleSession, view);
+  }
+  if (voiceRenderSession) {
+    drawVoiceHudOverlay(voiceRenderSession, view, now);
   }
 
   // 4. Card UI overlays (buttons, dwell rings, swatch ring) & projected hands
@@ -1502,5 +1778,5 @@ function drawTopDownOverlay(
   drawHandsTopDown(handRes.hands, cam, view);
 }
 
-initFalKeyUi();
+initApiKeyUi();
 void refreshCameras();

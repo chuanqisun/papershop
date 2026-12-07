@@ -208,11 +208,12 @@
         align-items: center;
         gap: 6px;
       }
-      #falKey {
-        width: 170px;
+      #geminiKey,
+      #elevenLabsKey {
+        width: 145px;
         font-family: ui-monospace, monospace;
       }
-      #falKeyStatus {
+      #apiKeyStatus {
         font: 600 11px/1 ui-monospace, monospace;
         color: #15803d;
       }
@@ -261,12 +262,12 @@
       <label><input id="showInk" type="checkbox" checked /> Ink overlay</label>
       <label><input id="showHands" type="checkbox" checked /> Index tip</label>
       <span class="api-key-group">
-        <label for="falKey">fal.ai Key</label>
+        <label for="geminiKey">Gemini</label>
         <input
-          id="falKey"
-          name="fal_api_key_no_autofill"
+          id="geminiKey"
+          name="gemini_api_key_no_autofill"
           type="password"
-          placeholder="Paste fal.ai API key"
+          placeholder="Gemini API key"
           autocomplete="new-password"
           spellcheck="false"
           autocapitalize="off"
@@ -277,8 +278,24 @@
           data-form-type="other"
           readonly
         />
-        <button id="saveFalKey" type="button">Save Key</button>
-        <span id="falKeyStatus"></span>
+        <label for="elevenLabsKey">11Labs</label>
+        <input
+          id="elevenLabsKey"
+          name="elevenlabs_api_key_no_autofill"
+          type="password"
+          placeholder="ElevenLabs API key"
+          autocomplete="new-password"
+          spellcheck="false"
+          autocapitalize="off"
+          autocorrect="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          readonly
+        />
+        <button id="saveApiKeys" type="button">Save Keys</button>
+        <span id="apiKeyStatus"></span>
       </span>
       <button id="resetPlane" type="button">Reset plane</button>
       <button id="toggle">Start</button>

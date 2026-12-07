@@ -1,169 +1,293 @@
 /*
- * Card Render Mode: convert hand-drawn card ink into a finished 16-bit SNES pixel art
- * illustration via fal.ai `blackforestlabs/flux-3/klein/edit-image`.
+ * Card Render Mode: convert hand-drawn card ink (or iteratively edit an existing render)
+ * into Japanese lo-fi pixel art via the official Google GenAI SDK's Gemini 3.1 Flash Lite Image
+ * model (`gemini-3.1-flash-lite-image`, aka Nano Banana 2 Lite).
  *
  * Pipeline:
- *   1. Convert the card's ink/content into clean black lines on solid white matching the
- *      source aspect ratio (removes pen-color distraction while preserving contours).
- *   2. Call `https://fal.run/blackforestlabs/flux-3/klein/edit-image` with our concise
- *      final-art pixel-art prompt (`enable_prompt_expansion: true`).
- *   3. Keep the full rendered pixel art (including its background) at exact 1:1 physical
- *      proportions for live preview, scaling, and stamping.
+ *   1. Prepare the card's ink as clean black lines on solid white (or preserve full color when
+ *      iteratively editing an already-rendered image) fitted cleanly to the closest supported
+ *      Gemini aspect ratio without stretching.
+ *   2. Call `ai.models.generateContent` on `gemini-3.1-flash-lite-image` with:
+ *        - `systemInstruction`: generic style-only Japanese lo-fi pixel art direction
+ *        - `contents`: [input sketch/image, user's spoken instruction]
+ *   3. Crop back to the exact source aspect ratio so pixels stay 1:1 square and aligned to the
+ *      card's physical millimeters for live preview, scaling, and stamping.
  */
 
+import { GoogleGenAI } from "@google/genai";
 import type { CapturedCardContent } from "./capture.ts";
 
-export const FAL_MODEL_ID = "blackforestlabs/flux-3/klein/edit-image";
-export const FAL_ENDPOINT = `https://fal.run/${FAL_MODEL_ID}`;
+export const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-lite-image";
 
 /**
- * Concise prompt for finished 16-bit SNES pixel art preserving hand-drawn contours & structure.
+ * Style-only system instruction: defines the Japanese lo-fi pixel art aesthetic and sketch-contour
+ * fidelity without prescribing any specific subject or scene (left entirely to the user's voice prompt).
  */
-export const PIXEL_ART_PROMPT =
-  "Turn this sketch into a finished 16-bit SNES pixel art illustration. " +
-  "Keep the contour and structure of the drawing, using a consistent medium pixel grid, " +
-  "natural retro RPG colors, rich pixel shading, and crisp square pixels.";
+export const STYLE_SYSTEM_PROMPT =
+  "You are a Japanese lo-fi pixel art illustrator. " +
+  "Transform the provided image into a finished Japanese lo-fi pixel art illustration " +
+  "(modern 16-bit/32-bit retro Japanese RPG and anime-inspired pixel art aesthetic). " +
+  "Use crisp, well-defined square pixels on a consistent pixel grid, clean dark pixel outlines, " +
+  "rich multi-tone pixel shading with subtle dithering, delicate atmospheric lighting and reflections, " +
+  "and a harmonious nostalgic color palette. " +
+  "When given a black-and-white sketch, faithfully follow its contours, silhouette, proportions, " +
+  "and spatial layout as the structural blueprint while fulfilling the user's specific instruction. " +
+  "When given an existing illustration, apply the user's requested edits in the same pixel art style. " +
+  "Render the artwork full-bleed edge-to-edge with no borders, frames, UI chrome, or watermarks, " +
+  "and avoid painterly blur, photorealism, or smooth 3D rendering.";
 
-const FAL_KEY_STORAGE = "schema.fal_ai_api_key";
+const DEFAULT_FALLBACK_INSTRUCTION =
+  "Turn this sketch into a complete, richly detailed illustration following the drawn contours.";
 
-export function loadSavedFalKey(): string {
+const GEMINI_KEY_STORAGE = "schema.gemini_api_key";
+
+const SUPPORTED_ASPECTS: ReadonlyArray<{ label: string; ratio: number }> = [
+  { label: "1:1", ratio: 1 },
+  { label: "4:5", ratio: 4 / 5 },
+  { label: "5:4", ratio: 5 / 4 },
+  { label: "3:4", ratio: 3 / 4 },
+  { label: "4:3", ratio: 4 / 3 },
+  { label: "2:3", ratio: 2 / 3 },
+  { label: "3:2", ratio: 3 / 2 },
+  { label: "9:16", ratio: 9 / 16 },
+  { label: "16:9", ratio: 16 / 9 },
+];
+
+export function getDevGeminiKey(): string {
+  return typeof __DEV_GEMINI_API_KEY__ === "string" ? __DEV_GEMINI_API_KEY__.trim() : "";
+}
+
+export function loadSavedGeminiKey(): string {
   try {
-    return localStorage.getItem(FAL_KEY_STORAGE)?.trim() ?? "";
+    return localStorage.getItem(GEMINI_KEY_STORAGE)?.trim() ?? "";
   } catch {
     return "";
   }
 }
 
-export function saveFalKey(key: string): void {
+export function saveGeminiKey(key: string): void {
   const trimmed = key.trim();
   try {
-    if (trimmed) localStorage.setItem(FAL_KEY_STORAGE, trimmed);
-    else localStorage.removeItem(FAL_KEY_STORAGE);
+    if (trimmed) localStorage.setItem(GEMINI_KEY_STORAGE, trimmed);
+    else localStorage.removeItem(GEMINI_KEY_STORAGE);
   } catch {
     // Ignore storage quota/privacy mode failures.
   }
 }
 
-/** Round `v` to a clean multiple of 32 within `[256, 768]`. */
-function snapDim32(v: number): number {
-  return Math.max(256, Math.min(768, Math.round(v / 32) * 32));
+function pickClosestAspectRatio(aspect: number): { label: string; ratio: number } {
+  const clamped = Math.max(0.45, Math.min(2.2, aspect));
+  let best = SUPPORTED_ASPECTS[0];
+  let bestDist = Math.abs(Math.log(clamped / best.ratio));
+  for (let i = 1; i < SUPPORTED_ASPECTS.length; i++) {
+    const candidate = SUPPORTED_ASPECTS[i];
+    const dist = Math.abs(Math.log(clamped / candidate.ratio));
+    if (dist < bestDist) {
+      best = candidate;
+      bestDist = dist;
+    }
+  }
+  return best;
 }
 
+export type PreparedSketch = {
+  base64: string;
+  mimeType: "image/png";
+  aspectRatio: string;
+  width: number;
+  height: number;
+  /** Normalized region inside the padded aspect-ratio frame where the source content sits. */
+  cropNorm: { x: number; y: number; w: number; h: number };
+};
+
 /**
- * Convert a transparent ink/content canvas into clean black lines on solid pure white (`#FFFFFF`)
- * for distraction-free contour-preserving rendering.
+ * Prepare a card's ink/content canvas for Gemini image editing.
+ * - For hand-drawn / scanned ink: converts any ink color into crisp black lines on solid `#FFFFFF`.
+ * - For already-rendered pixel art (`preserveColor = true`): keeps original RGB colors for iterative edits.
+ * Pads cleanly to the closest supported Gemini aspect ratio without distorting the drawing.
  */
-export function prepareBlackLineSketch(
+export function prepareSketchForGemini(
   source: HTMLCanvasElement,
   widthMm: number,
   heightMm: number,
-): { dataUrl: string; width: number; height: number } {
-  const aspect = Math.max(0.35, Math.min(2.8, widthMm / Math.max(1, heightMm)));
-  const targetLong = 576;
-  const outW = aspect >= 1 ? snapDim32(targetLong) : snapDim32(targetLong * aspect);
-  const outH = aspect >= 1 ? snapDim32(targetLong / aspect) : snapDim32(targetLong);
+  preserveColor = false,
+): PreparedSketch {
+  const srcAspect = Math.max(0.35, Math.min(2.8, widthMm / Math.max(1, heightMm)));
+  const chosen = pickClosestAspectRatio(srcAspect);
+  const targetLong = 768;
+  const outW = chosen.ratio >= 1 ? targetLong : Math.round(targetLong * chosen.ratio);
+  const outH = chosen.ratio >= 1 ? Math.round(targetLong / chosen.ratio) : targetLong;
+
+  // Contain-fit source inside (outW, outH) preserving exact physical aspect ratio.
+  let drawW: number;
+  let drawH: number;
+  if (srcAspect >= chosen.ratio) {
+    drawW = outW;
+    drawH = Math.max(1, Math.round(outW / srcAspect));
+  } else {
+    drawH = outH;
+    drawW = Math.max(1, Math.round(outH * srcAspect));
+  }
+  const padX = Math.floor((outW - drawW) * 0.5);
+  const padY = Math.floor((outH - drawH) * 0.5);
 
   const work = document.createElement("canvas");
   work.width = outW;
   work.height = outH;
   const wctx = work.getContext("2d", { willReadFrequently: true })!;
-  wctx.clearRect(0, 0, outW, outH);
-  wctx.drawImage(source, 0, 0, outW, outH);
 
-  const img = wctx.getImageData(0, 0, outW, outH);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const a = d[i + 3];
-    if (a < 22) {
-      d[i] = 255;
-      d[i + 1] = 255;
-      d[i + 2] = 255;
-      d[i + 3] = 255;
-    } else {
-      // Boost line darkness and convert any ink color to pure black on white.
-      const inkStrength = Math.min(1, (a / 255) * 1.45);
-      const lum = Math.round(255 * (1 - inkStrength));
-      d[i] = lum;
-      d[i + 1] = lum;
-      d[i + 2] = lum;
-      d[i + 3] = 255;
+  if (preserveColor) {
+    wctx.fillStyle = "#ffffff";
+    wctx.fillRect(0, 0, outW, outH);
+    wctx.imageSmoothingEnabled = false;
+    wctx.drawImage(source, padX, padY, drawW, drawH);
+  } else {
+    wctx.clearRect(0, 0, outW, outH);
+    wctx.drawImage(source, padX, padY, drawW, drawH);
+
+    const img = wctx.getImageData(0, 0, outW, outH);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3];
+      if (a < 22) {
+        d[i] = 255;
+        d[i + 1] = 255;
+        d[i + 2] = 255;
+        d[i + 3] = 255;
+      } else {
+        // Boost line darkness and convert any ink color to pure black on white.
+        const inkStrength = Math.min(1, (a / 255) * 1.45);
+        const lum = Math.round(255 * (1 - inkStrength));
+        d[i] = lum;
+        d[i + 1] = lum;
+        d[i + 2] = lum;
+        d[i + 3] = 255;
+      }
     }
+    wctx.putImageData(img, 0, 0);
   }
-  wctx.putImageData(img, 0, 0);
 
-  return { dataUrl: work.toDataURL("image/png"), width: outW, height: outH };
+  const dataUrl = work.toDataURL("image/png");
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+
+  return {
+    base64,
+    mimeType: "image/png",
+    aspectRatio: chosen.label,
+    width: outW,
+    height: outH,
+    cropNorm: {
+      x: padX / outW,
+      y: padY / outH,
+      w: drawW / outW,
+      h: drawH / outH,
+    },
+  };
 }
 
-function loadCorsImage(url: string): Promise<HTMLImageElement> {
+function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Failed to load rendered image from fal.ai"));
-    img.src = url;
+    img.onerror = () => reject(new Error("Failed to decode rendered image from Gemini"));
+    img.src = dataUrl;
   });
 }
 
+export type RenderCardOptions = {
+  markerId: number;
+  sourceCanvas: HTMLCanvasElement;
+  sourceWidthMm: number;
+  sourceHeightMm: number;
+  apiKey: string;
+  userPrompt: string;
+  nowMs: number;
+  /** True when iteratively editing an already-rendered full-color image instead of a raw ink sketch. */
+  preserveColor?: boolean;
+  signal?: AbortSignal;
+};
+
 /**
- * Render a card's sketch/content into crisp 16-bit pixel art via fal.ai FLUX.3 Klein.
+ * Render a card's sketch/content into Japanese lo-fi pixel art via Gemini 3.1 Flash Lite Image.
  */
-export async function renderCardToPixelArt(
-  markerId: number,
-  sourceCanvas: HTMLCanvasElement,
-  sourceWidthMm: number,
-  sourceHeightMm: number,
-  apiKey: string,
-  nowMs: number,
-): Promise<CapturedCardContent> {
-  const key = apiKey.trim();
+export async function renderCardToPixelArt(opts: RenderCardOptions): Promise<CapturedCardContent> {
+  const key = opts.apiKey.trim();
   if (!key) {
-    throw new Error("Missing fal.ai API key. Enter and save your key in the top toolbar.");
+    throw new Error("Missing Gemini API key. Enter and save your Gemini key in the top toolbar.");
   }
 
-  const sketch = prepareBlackLineSketch(sourceCanvas, sourceWidthMm, sourceHeightMm);
-  const res = await fetch(FAL_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Key ${key}`,
-      "Content-Type": "application/json",
+  const sketch = prepareSketchForGemini(
+    opts.sourceCanvas,
+    opts.sourceWidthMm,
+    opts.sourceHeightMm,
+    Boolean(opts.preserveColor),
+  );
+  const instruction = opts.userPrompt.trim() || DEFAULT_FALLBACK_INSTRUCTION;
+
+  const ai = new GoogleGenAI({ apiKey: key });
+  const response = await ai.models.generateContent({
+    model: GEMINI_IMAGE_MODEL,
+    contents: [
+      {
+        inlineData: {
+          mimeType: sketch.mimeType,
+          data: sketch.base64,
+        },
+      },
+      { text: instruction },
+    ],
+    config: {
+      systemInstruction: STYLE_SYSTEM_PROMPT,
+      responseModalities: ["IMAGE"],
+      imageConfig: {
+        aspectRatio: sketch.aspectRatio,
+        imageSize: "1K",
+      },
+      abortSignal: opts.signal,
     },
-    body: JSON.stringify({
-      prompt: PIXEL_ART_PROMPT,
-      image_urls: [sketch.dataUrl],
-      image_size: { width: sketch.width, height: sketch.height },
-      output_format: "png",
-      enable_prompt_expansion: true,
-    }),
   });
 
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`fal.ai render failed (${res.status}): ${body.slice(0, 180) || res.statusText}`);
+  const parts = response.candidates?.[0]?.content?.parts ?? [];
+  const imagePart = parts.find((p) => p.inlineData?.data);
+  if (!imagePart?.inlineData?.data) {
+    const textReply = parts
+      .map((p) => p.text)
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    throw new Error(
+      textReply
+        ? `Gemini returned no image: ${textReply.slice(0, 180)}`
+        : "Gemini returned no rendered image.",
+    );
   }
 
-  const json = (await res.json()) as { images?: Array<{ url?: string }> };
-  const url = json.images?.[0]?.url;
-  if (!url) throw new Error("fal.ai returned no rendered image URL");
+  const outMime = imagePart.inlineData.mimeType || "image/png";
+  const img = await loadImageFromDataUrl(`data:${outMime};base64,${imagePart.inlineData.data}`);
+  const natW = img.naturalWidth || sketch.width;
+  const natH = img.naturalHeight || sketch.height;
 
-  const img = await loadCorsImage(url);
-  const w = img.naturalWidth || sketch.width;
-  const h = img.naturalHeight || sketch.height;
+  // Crop back to the exact physical source aspect ratio so pixels remain square and 1:1 aligned.
+  const sx = Math.round(sketch.cropNorm.x * natW);
+  const sy = Math.round(sketch.cropNorm.y * natH);
+  const sw = Math.max(1, Math.min(natW - sx, Math.round(sketch.cropNorm.w * natW)));
+  const sh = Math.max(1, Math.min(natH - sy, Math.round(sketch.cropNorm.h * natH)));
 
   const full = document.createElement("canvas");
-  full.width = w;
-  full.height = h;
+  full.width = sw;
+  full.height = sh;
   const fctx = full.getContext("2d", { willReadFrequently: true })!;
-  fctx.drawImage(img, 0, 0, w, h);
+  fctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
 
-  // Representative average color for sidebar swatch
-  const d = fctx.getImageData(0, 0, w, h).data;
+  // Representative average color for sidebar swatch.
+  const d = fctx.getImageData(0, 0, sw, sh).data;
   let sumR = 0;
   let sumG = 0;
   let sumB = 0;
   let count = 0;
-  for (let y = 0; y < h; y += 4) {
-    const row = y * w;
-    for (let x = 0; x < w; x += 4) {
+  for (let y = 0; y < sh; y += 4) {
+    const row = y * sw;
+    for (let x = 0; x < sw; x += 4) {
       const o = (row + x) * 4;
       sumR += d[o];
       sumG += d[o + 1];
@@ -177,13 +301,13 @@ export async function renderCardToPixelArt(
   const hex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 
   return {
-    markerId,
+    markerId: opts.markerId,
     canvas: full,
     hex,
-    widthMm: sourceWidthMm,
-    heightMm: sourceHeightMm,
-    inkPixels: w * h,
-    capturedAtMs: nowMs,
+    widthMm: opts.sourceWidthMm,
+    heightMm: opts.sourceHeightMm,
+    inkPixels: sw * sh,
+    capturedAtMs: opts.nowMs,
     pixelated: true,
     kind: "rendered",
   };
