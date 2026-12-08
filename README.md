@@ -13,3 +13,7 @@ The CV subsystem (`src/cv/`, `cv.html`, and `scripts/cv-*.ts`) performs real-tim
 ## PRINTER
 
 The Marker Printer (`printer.html`, `src/printer.ts`, `src/printer/marker.ts`) generates print-ready US Letter (8.5 × 11 in) SVG sheets containing uniquely encoded fiducial marker borders ready for tracking. In `src/printer/marker.ts`, each 12-bit ID (`0..4095`) is rendered onto a 24×32 cell outer border (`markerPath`) featuring an asymmetric top-left `2×2` origin corner tile and a 96-bit clockwise perimeter that alternates a 48-bit aperiodic sync sequence with an interleaved, whitened extended `(48, 12)` linear ID codeword (providing minimum Hamming distances of 20 for IDs `< 128`, 18 for `< 1024`, and 14 for `< 4096`), surrounded by a 1.5-cell quiet zone. `src/printer.ts` arranges a chosen ID range into US Letter full (1/page), half (2/page, rotated 90°), or quad (4/page) layouts with optional trim crop marks and ID labels, persists configuration in URL query parameters, displays computed physical cell, border, and quiet-zone dimensions in millimeters, and triggers browser printing via `window.print()`.
+
+## CARD
+
+A paper based pixel art sandbox
