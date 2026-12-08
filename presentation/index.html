@@ -916,30 +916,97 @@
       font-weight: 600;
     }
 
-    /* Slide 15: Optimization v3 -> v4 + Safe Zone Visualization */
+    /* Slide 15: Optimization v1 -> v4 Animated Evolution (Drawable Area + Touch Targets) */
     .slide-15 .opt-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.85fr) minmax(0, 0.85fr);
-      gap: clamp(1.4rem, 3vw, 3rem);
+      grid-template-columns: minmax(0, 1.52fr) minmax(0, 0.62fr) minmax(0, 0.62fr);
+      gap: clamp(1.3rem, 2.6vw, 2.6rem);
       align-items: center;
     }
-    .safezone-stage {
+    .opt-anim-stage {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: clamp(1.2rem, 2.4vw, 2.4rem);
+      align-items: center;
+    }
+    .opt-svg-wrap {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0.9rem;
+      gap: 0.75rem;
     }
-    .safezone-stage svg {
-      height: min(56vh, 490px);
+    .opt-svg-wrap svg {
+      height: min(56vh, 470px);
       width: auto;
       max-width: 100%;
       display: block;
+    }
+    .opt-telemetry {
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+      min-width: 0;
+    }
+    .opt-stage-badge {
+      font-size: clamp(1rem, 1.45vw, 1.28rem);
+      font-weight: 500;
+      color: var(--fg);
+      letter-spacing: -0.01em;
+    }
+    .opt-stage-note {
+      font-size: var(--text-caption);
+      line-height: var(--leading-snug);
+      color: var(--fg-muted);
+      min-height: 3.4em;
+    }
+    .opt-metrics {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .opt-metric {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+    .opt-metric-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.6rem;
+      font-size: var(--text-micro);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--fg-dim);
+    }
+    .opt-metric-val {
+      font-size: var(--text-caption);
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0;
+      text-transform: none;
+      text-align: right;
+    }
+    .opt-bar-track {
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .opt-bar-fill {
+      height: 100%;
+      background: var(--fg);
+      transform-origin: left center;
+      transition: transform 780ms var(--ease-out), background 420ms ease;
+    }
+    .opt-bar-fill.is-accent {
+      background: var(--accent);
     }
     .sz-controls {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 0.35rem 1.2rem;
+      gap: 0.35rem 1.15rem;
     }
     .sz-btn {
       background: transparent;
@@ -959,10 +1026,10 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0.65rem;
+      gap: 0.6rem;
     }
     .slide-15 .photo-col img {
-      max-height: 52vh;
+      max-height: 50vh;
       width: auto;
     }
 
@@ -984,9 +1051,27 @@
       object-fit: contain;
     }
 
-    /* Slide 17: Future Work — Concepts + Nano Banana 3 Adaptive Lighting/Shadows GIFs */
+    /* Slide 17: Future Work — Nano Banana 3 First, Click 1 Reveals Abstract Illustrations */
     .slide-17 .slide-inner {
-      gap: clamp(1rem, 2.2vh, 1.6rem);
+      gap: clamp(1rem, 2.2vh, 1.55rem);
+    }
+    .slide-17 .nb3-band {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(1.2rem, 2.4vw, 2.2rem);
+      align-items: start;
+    }
+    .slide-17 .nb3-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+    .slide-17 .nb3-card img {
+      width: auto;
+      max-width: 100%;
+      height: min(26vh, 238px);
+      object-fit: contain;
+      align-self: flex-start;
     }
     .slide-17 .future-concepts {
       display: grid;
@@ -1004,24 +1089,6 @@
       aspect-ratio: 16 / 10;
       object-fit: cover;
       max-height: 22vh;
-    }
-    .slide-17 .nb3-band {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: clamp(1.2rem, 2.4vw, 2.2rem);
-      align-items: start;
-    }
-    .slide-17 .nb3-card {
-      display: flex;
-      flex-direction: column;
-      gap: 0.45rem;
-    }
-    .slide-17 .nb3-card img {
-      width: auto;
-      max-width: 100%;
-      height: min(26vh, 240px);
-      object-fit: contain;
-      align-self: flex-start;
     }
     .slide-17 .future-foot {
       display: flex;
@@ -1151,6 +1218,7 @@
       .slide-10 .db-grid,
       .slide-12 .occ-grid,
       .slide-15 .opt-grid,
+      .slide-15 .opt-anim-stage,
       .slide-16 .prog-grid,
       .slide-17 .nb3-band {
         grid-template-columns: 1fr;
@@ -1831,22 +1899,62 @@
     </section>
 
     <!-- =================================================================== -->
-    <!-- SLIDE 15 · ITERATIONS — OPTIMIZATION (v3 -> v4) + SAFE ZONE VIZ     -->
+    <!-- SLIDE 15 · ITERATIONS — OPTIMIZATION (v1 -> v4 ANIMATED EVOLUTION)  -->
+    <!-- True-scale millimeter animation: drawable area & touch target size  -->
     <!-- =================================================================== -->
-    <section class="slide slide-15" data-section="ITERATIONS">
+    <section class="slide slide-15" data-section="ITERATIONS" data-opt-slide>
       <div class="slide-inner">
-        <div class="stack">
-          <span class="kicker">Iterations · v3 → v4</span>
-          <h2 class="title">Optimization &amp; safe zone geometry</h2>
+        <div class="stack" style="gap: 0.4rem;">
+          <span class="kicker">Iterations · v1 → v4 Optimization</span>
+          <h2 class="title">Maximizing <span class="accent">drawable area</span> &amp; touch target size</h2>
         </div>
         <div class="opt-grid">
-          <div class="safezone-stage" data-no-nav>
-            <div id="safeZoneMount" aria-label="Safe zone visualization of v4 fiducial card"></div>
-            <div class="sz-controls" role="group" aria-label="Safe zone layers">
-              <button class="sz-btn is-on" data-sz-mode="all" type="button">All</button>
-              <button class="sz-btn" data-sz-mode="quiet" type="button">Quiet 1.5c</button>
-              <button class="sz-btn" data-sz-mode="hits" type="button">Hit Zones</button>
-              <button class="sz-btn" data-sz-mode="draw" type="button">Drawable</button>
+          <div class="opt-anim-stage" data-no-nav>
+            <div class="opt-svg-wrap">
+              <div id="safeZoneMount" aria-label="Animated true-scale evolution from v1 to v4 showing drawable area expansion and touch target enlargement"></div>
+              <div class="sz-controls" role="group" aria-label="Evolution stage">
+                <button class="sz-btn is-on" data-opt-step="0" type="button">v1</button>
+                <button class="sz-btn" data-opt-step="1" type="button">v2–v3</button>
+                <button class="sz-btn" data-opt-step="2" type="button">v4</button>
+              </div>
+              <!-- Step sentinels so left/right click & arrow keys drive v1 -> v2-v3 -> v4 -->
+              <span data-step="1" hidden></span>
+              <span data-step="2" hidden></span>
+            </div>
+            <div class="opt-telemetry">
+              <div class="stack" style="gap: 0.35rem;">
+                <span class="kicker">True-scale quarter-letter card</span>
+                <div class="opt-stage-badge" id="optBadge">v4 · Quiet-Zone Bleed</div>
+                <p class="opt-stage-note" id="optNote">
+                  Borderless canvas + 14.1 mm gapless hit zones prevent finger-overlap mistakes.
+                </p>
+              </div>
+              <div class="opt-metrics">
+                <div class="opt-metric">
+                  <div class="opt-metric-top">
+                    <span>Drawable area</span>
+                    <span class="opt-metric-val" id="optDrawVal">44.1 cm²</span>
+                  </div>
+                  <div class="opt-bar-track">
+                    <div class="opt-bar-fill is-accent" id="optDrawBar" style="transform: scaleX(1);"></div>
+                  </div>
+                </div>
+                <div class="opt-metric">
+                  <div class="opt-metric-top">
+                    <span>Touch target</span>
+                    <span class="opt-metric-val" id="optTouchVal">14.1 × 14.1 mm (2.08×)</span>
+                  </div>
+                  <div class="opt-bar-track">
+                    <div class="opt-bar-fill is-accent" id="optTouchBar" style="transform: scaleX(1);"></div>
+                  </div>
+                </div>
+                <div class="opt-metric">
+                  <div class="opt-metric-top">
+                    <span>Fingertip Ø 13 mm</span>
+                    <span class="opt-metric-val" id="optFingerVal">Clean single hit · 6 mm buffer</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
           <div class="photo-col">
@@ -1896,8 +2004,7 @@
     </section>
 
     <!-- =================================================================== -->
-    <!-- SLIDE 17 · FUTURE WORK — REALTIME SYMBOLIC -> SEMANTIC + NB3 GIFS   -->
-    <!-- Click 1 reveals Nano Banana 3 Adaptive Lighting & Adaptive Shadows  -->
+    <!-- SLIDE 17 · FUTURE WORK — NANO BANANA 3 FIRST, CLICK REVEALS CONCEPTS-->
     <!-- =================================================================== -->
     <section class="slide slide-17" data-section="FUTURE WORK">
       <div class="slide-inner">
@@ -1906,7 +2013,31 @@
           <h2 class="title">Towards <span class="accent">Realtime</span> Symbolic → Semantic Manipulation</h2>
         </div>
 
-        <div class="future-concepts">
+        <div class="nb3-band">
+          <figure class="nb3-card">
+            <img
+              src="assets/videos/nb3-adaptive-lighting.gif"
+              alt="Nano Banana 3 adaptive lighting demo showing a moved orange floor lamp dynamically relighting the room"
+              loading="lazy"
+            />
+            <figcaption class="meta">
+              <span class="strong">Nano Banana 3 · Adaptive Lighting</span> — spatial drag drives live global illumination
+            </figcaption>
+          </figure>
+          <figure class="nb3-card">
+            <img
+              src="assets/videos/nb3-adaptive-shadows.gif"
+              alt="Nano Banana 3 adaptive shadows demo showing a moved vase dynamically updating cast shadows"
+              loading="lazy"
+            />
+            <figcaption class="meta">
+              <span class="strong">Nano Banana 3 · Adaptive Shadows</span> — direct manipulation updates scene physics ·
+              <a href="https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/" target="_blank" rel="noopener noreferrer" data-no-nav>blog.google ↗</a>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="future-concepts" data-step="1">
           <article class="future-item">
             <img
               class="img-blend-light"
@@ -1936,31 +2067,7 @@
           </article>
         </div>
 
-        <div class="nb3-band" data-step="1">
-          <figure class="nb3-card">
-            <img
-              src="assets/videos/nb3-adaptive-lighting.gif"
-              alt="Nano Banana 3 adaptive lighting demo showing a moved orange floor lamp dynamically relighting the room"
-              loading="lazy"
-            />
-            <figcaption class="meta">
-              <span class="strong">Nano Banana 3 · Adaptive Lighting</span> — spatial drag drives live global illumination
-            </figcaption>
-          </figure>
-          <figure class="nb3-card">
-            <img
-              src="assets/videos/nb3-adaptive-shadows.gif"
-              alt="Nano Banana 3 adaptive shadows demo showing a moved vase dynamically updating cast shadows"
-              loading="lazy"
-            />
-            <figcaption class="meta">
-              <span class="strong">Nano Banana 3 · Adaptive Shadows</span> — direct manipulation updates scene physics ·
-              <a href="https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/" target="_blank" rel="noopener noreferrer" data-no-nav>blog.google ↗</a>
-            </figcaption>
-          </figure>
-        </div>
-
-        <div class="future-foot">
+        <div class="future-foot" data-step="1">
           <span class="caption"><span class="strong">Programmability</span> — Lofi Record Player as a first example</span>
           <span class="meta">SCHEMA · Thank you</span>
         </div>
@@ -2172,114 +2279,365 @@
       }
 
       /* =======================================================================
-       * 3. SLIDE 15 SAFE ZONE VISUALIZATION (exact v4 geometry from docs/08-card-exp.html)
+       * 3. SLIDE 15 ANIMATED EVOLUTION (v1 -> v2/v3 -> v4 in True Physical mm)
+       *    Quarter US Letter space: 108 x 140 mm (origin centered)
+       *    - v1: 8.9 mm wasted outer pad -> 3.34 mm/cell, small 56.8 x 63.0 mm
+       *          usable inner field, no dedicated card buttons
+       *    - v2/v3: flush 0 mm pad -> 3.76 mm/cell, boxed UI bars + cramped
+       *          9.8 x 9.8 mm (96 mm²) square buttons -> Ø 13 mm finger overlaps!
+       *    - v4: borderless open canvas (64.0 x 68.9 mm = 44.1 cm²) + 6 mm gap +
+       *          5 gapless 14.1 x 14.1 mm (199 mm², 2.08x) hit zones bleeding
+       *          0.875c into L/B/R quiet zones -> clean single-finger hits!
        * ======================================================================= */
-      function renderSafeZoneViz(mode = "all") {
+      const OPT_STATES = {
+        v1: {
+          badge: "v1 · Padded Sheet",
+          note: "8.9 mm wasted outer margin shrinks marker scale (3.34 mm/cell) and usable drawing area.",
+          drawVal: "35.8 cm²",
+          drawRatio: 0.72,
+          touchVal: "No card UI",
+          touchRatio: 0.06,
+          fingerVal: "Wasted margin eats canvas",
+          // Physical mm coordinates inside 108 x 140 mm sheet
+          cell: 3.34,
+          cardW: 90.18,
+          cardH: 116.9,
+          drawRect: { x: 25.6, y: 39.2, w: 56.8, h: 63.0 },
+          showFrame: 0,
+          showQuiet: 0.45,
+          showHits: 0,
+          showFinger: 0,
+          fingerDanger: false,
+          hitRects: [
+            { x: 25.6, y: 102.2, w: 8.68, h: 8.68 },
+            { x: 34.28, y: 102.2, w: 8.68, h: 8.68 },
+            { x: 42.96, y: 102.2, w: 8.68, h: 8.68 },
+            { x: 51.64, y: 102.2, w: 8.68, h: 8.68 },
+            { x: 73.72, y: 102.2, w: 8.68, h: 8.68 },
+          ],
+          fingerPos: { cx: 38.6, cy: 106.5 },
+        },
+        v3: {
+          badge: "v2–v3 · Boxed Toolbar",
+          note: "Flush cuts grow the card, but 9.8 mm button boxes are narrower than a Ø 13 mm fingertip.",
+          drawVal: "40.2 cm² (+12%)",
+          drawRatio: 0.88,
+          touchVal: "9.8 × 9.8 mm",
+          touchRatio: 0.48,
+          fingerVal: "Overlaps neighbor button!",
+          cell: 3.763,
+          cardW: 101.6,
+          cardH: 131.7,
+          drawRect: { x: 22.0, y: 33.4, w: 64.0, h: 62.8 },
+          showFrame: 1,
+          showQuiet: 0.55,
+          showHits: 1,
+          showFinger: 1,
+          fingerDanger: true,
+          hitRects: [
+            { x: 22.0, y: 107.25, w: 9.78, h: 9.78 },
+            { x: 31.78, y: 107.25, w: 9.78, h: 9.78 },
+            { x: 41.56, y: 107.25, w: 9.78, h: 9.78 },
+            { x: 51.34, y: 107.25, w: 9.78, h: 9.78 },
+            { x: 76.22, y: 107.25, w: 9.78, h: 9.78 },
+          ],
+          fingerPos: { cx: 36.67, cy: 112.14 },
+        },
+        v4: {
+          badge: "v4 · Quiet-Zone Bleed",
+          note: "Zero inner borders expand canvas; hit targets bleed 0.875c into quiet zones to reach 14.1 mm.",
+          drawVal: "44.1 cm² (+23%)",
+          drawRatio: 1.0,
+          touchVal: "14.1 × 14.1 mm (2.08×)",
+          touchRatio: 1.0,
+          fingerVal: "Clean single hit · 6 mm gap",
+          cell: 3.763,
+          cardW: 101.6,
+          cardH: 131.7,
+          drawRect: { x: 22.0, y: 31.3, w: 64.0, h: 68.9 },
+          showFrame: 0,
+          showQuiet: 0.85,
+          showHits: 1,
+          showFinger: 1,
+          fingerDanger: false,
+          hitRects: [
+            { x: 18.72, y: 106.2, w: 14.11, h: 14.11 },
+            { x: 32.83, y: 106.2, w: 14.11, h: 14.11 },
+            { x: 46.94, y: 106.2, w: 14.11, h: 14.11 },
+            { x: 61.05, y: 106.2, w: 14.11, h: 14.11 },
+            { x: 75.16, y: 106.2, w: 14.11, h: 14.11 },
+          ],
+          fingerPos: { cx: 39.88, cy: 113.25 },
+        },
+      };
+
+      const OPT_ORDER = ["v1", "v3", "v4"];
+      let optRenderedKey = null;
+
+      function mountOptSvg() {
         const mount = document.getElementById("safeZoneMount");
         if (!mount) return;
-
-        const CELL = 203.2 / 54;
-        const SAFE_X = 3.5, SAFE_Y = 3.5, SAFE_W = 17.0, SAFE_H = 25.0;
-        const SAFE_X2 = 20.5, SAFE_Y2 = 28.5;
-        const ICON_VIS = 2.0, BTN_SIZE = 3.75, BTN_PAD = 0.875;
-        const BTN_TRAY_X0 = SAFE_X - BTN_PAD;
-        const BOT_TRAY_TOP = SAFE_Y2 - ICON_VIS - BTN_PAD;
-        const SWATCH_R = 0.78, SWATCH_CX = 4.34, SWATCH_CY = 4.34;
-        const TOP_BAR_BOT = 5.18;
-        const DRAW_X = SAFE_X;
-        const DRAW_Y = TOP_BAR_BOT + 2.0 / CELL;
-        const DRAW_Y2 = BOT_TRAY_TOP - 6.0 / CELL;
-        const DRAW_W = SAFE_W;
-        const DRAW_H = DRAW_Y2 - DRAW_Y;
-
-        const showQuiet = mode === "all" || mode === "quiet";
-        const showHits = mode === "all" || mode === "hits";
-        const showDraw = mode === "all" || mode === "draw";
         const path3 = buildMarkerPath(3);
 
-        const hitRects = Array.from({ length: 5 }, (_, i) => {
-          const bx = BTN_TRAY_X0 + i * BTN_SIZE;
-          const accentStroke = mode === "hits" ? "var(--accent)" : "rgba(245,245,242,0.55)";
-          const accentFill = mode === "hits" ? "var(--accent-soft)" : "rgba(245,245,242,0.06)";
-          return `<rect x="${bx.toFixed(3)}" y="${BOT_TRAY_TOP.toFixed(3)}" width="${BTN_SIZE}" height="${BTN_SIZE}" fill="${accentFill}" stroke="${accentStroke}" stroke-width="0.09" stroke-dasharray="0.28 0.2"/>`;
-        }).join("");
-
-        const iconCenters = Array.from({ length: 5 }, (_, i) => BTN_TRAY_X0 + i * BTN_SIZE + BTN_SIZE / 2);
-        const iconY = 27.5;
-        const quietStroke = mode === "quiet" ? "var(--accent)" : "rgba(245,245,242,0.34)";
-        const quietFill = mode === "quiet" ? "rgba(255,79,43,0.12)" : "rgba(255,255,255,0.065)";
+        // Fixed physical 108 x 140 mm viewport (quarter US Letter)
+        const hitsSvg = Array.from({ length: 5 }, (_, i) => `
+          <rect id="optHit${i}" class="morph" x="18.72" y="106.2" width="14.11" height="14.11"
+            fill="rgba(245,245,242,0.06)" stroke="rgba(245,245,242,0.7)" stroke-width="0.45" stroke-dasharray="1.3 0.9"/>
+        `).join("");
 
         mount.innerHTML = `
-          <svg viewBox="-2.6 -2.6 29.2 37.6" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="-1.5" y="-1.5" width="27" height="35" fill="#0d0d10" stroke="rgba(255,255,255,0.18)" stroke-width="0.09"/>
-            <path d="${path3}" fill="rgba(245,245,242,0.86)"/>
+          <svg viewBox="0 0 108 144" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Fixed physical quarter-letter paper reference (107.95 x 139.7 mm) -->
+            <rect x="0.4" y="0.4" width="107.2" height="139.2" fill="#09090b" stroke="rgba(255,255,255,0.14)" stroke-width="0.45" stroke-dasharray="1.8 1.4"/>
+            <text x="54" y="143.1" text-anchor="middle" fill="rgba(245,245,242,0.34)" font-family="JetBrains Mono, monospace" font-size="2.3">QUARTER US LETTER · 108 × 140 mm (1:1 TRUE SCALE)</text>
 
-            ${showQuiet ? `
-              <g>
-                <path fill="${quietFill}" fill-rule="evenodd" d="M-1.5 -1.5H25.5V33.5H-1.5Z M0 0H24V32H0Z"/>
-                <path fill="${quietFill}" fill-rule="evenodd" d="M2 2H22V30H2Z M${SAFE_X} ${SAFE_Y}H${SAFE_X2}V${SAFE_Y2}H${SAFE_X}Z"/>
-                <rect x="${SAFE_X}" y="${SAFE_Y}" width="${SAFE_W}" height="${SAFE_H}" stroke="${quietStroke}" stroke-width="0.09" stroke-dasharray="0.34 0.24"/>
-                <text x="12" y="-0.45" text-anchor="middle" fill="${mode === "quiet" ? "var(--accent)" : "rgba(245,245,242,0.58)"}" font-family="JetBrains Mono, monospace" font-size="0.62" font-weight="500">OUTER QUIET 1.5c (5.6 mm)</text>
-                <text x="12" y="2.95" text-anchor="middle" fill="${mode === "quiet" ? "var(--accent)" : "rgba(245,245,242,0.58)"}" font-family="JetBrains Mono, monospace" font-size="0.58" font-weight="500">INNER QUIET 1.5c · SAFE 64.0 × 94.1 mm</text>
+            <!-- Morphing Card + Authentic 24x32 Fiducial Border -->
+            <g id="optMarkerGroup" class="morph">
+              <rect x="-1.5" y="-1.5" width="27" height="35" fill="#0f0f13" stroke="rgba(255,255,255,0.22)" stroke-width="0.1"/>
+              <!-- Outer & Inner 1.5c quiet zone shading -->
+              <g id="optQuietGroup" class="morph">
+                <path fill="rgba(255,255,255,0.055)" fill-rule="evenodd" d="M-1.5 -1.5H25.5V33.5H-1.5Z M0 0H24V32H0Z"/>
+                <path fill="rgba(255,255,255,0.055)" fill-rule="evenodd" d="M2 2H22V30H2Z M3.5 3.5H20.5V28.5H3.5Z"/>
+                <rect x="3.5" y="3.5" width="17" height="25" stroke="rgba(245,245,242,0.28)" stroke-width="0.09" stroke-dasharray="0.35 0.25"/>
               </g>
-            ` : ""}
+              <path d="${path3}" fill="rgba(245,245,242,0.82)"/>
+              <!-- Top-left swatch & ID -->
+              <circle cx="4.34" cy="4.34" r="0.78" stroke="rgba(245,245,242,0.75)" stroke-width="0.14"/>
+              <text x="20.3" y="4.7" text-anchor="end" fill="rgba(245,245,242,0.75)" font-family="JetBrains Mono, monospace" font-size="1.05" font-weight="600">3</text>
+              <!-- Legacy v2/v3 boxed inner frame & toolbar divider lines (dissolve in v4) -->
+              <g id="optLegacyFrame" class="morph" stroke="rgba(245,245,242,0.52)" stroke-width="0.13">
+                <rect x="3.5" y="3.5" width="17" height="25"/>
+                <line x1="3.5" y1="6.1" x2="20.5" y2="6.1"/>
+                <line x1="3.5" y1="25.9" x2="20.5" y2="25.9"/>
+              </g>
+            </g>
 
-            <circle cx="${SWATCH_CX}" cy="${SWATCH_CY}" r="${SWATCH_R}" stroke="rgba(245,245,242,0.85)" stroke-width="0.14"/>
-            <text x="${(SAFE_X2 - 0.18).toFixed(2)}" y="${(SWATCH_CY + 0.36).toFixed(2)}" text-anchor="end" fill="rgba(245,245,242,0.85)" font-family="JetBrains Mono, monospace" font-size="1.05" font-weight="600">3</text>
+            <!-- Morphing True Drawable Area (vermilion focal highlight) -->
+            <rect id="optDrawRect" class="morph" x="22" y="31.3" width="64" height="68.9"
+              fill="rgba(255,79,43,0.14)" stroke="#ff4f2b" stroke-width="0.55" stroke-dasharray="1.8 1.1"/>
+            <text id="optDrawLabel" class="morph" x="54" y="64" text-anchor="middle" fill="#ff4f2b"
+              font-family="JetBrains Mono, monospace" font-size="3.1" font-weight="600">DRAWABLE</text>
+            <text id="optDrawSub" class="morph" x="54" y="69" text-anchor="middle" fill="rgba(245,245,242,0.82)"
+              font-family="JetBrains Mono, monospace" font-size="2.45">64.0 × 68.9 mm</text>
 
-            ${showDraw ? `
-              <g>
-                <rect x="${DRAW_X}" y="${DRAW_Y.toFixed(3)}" width="${DRAW_W}" height="${DRAW_H.toFixed(3)}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="0.11" stroke-dasharray="0.4 0.24"/>
-                <text x="12" y="${(DRAW_Y + DRAW_H / 2 - 1.05).toFixed(2)}" text-anchor="middle" fill="var(--accent)" font-family="JetBrains Mono, monospace" font-size="0.72" font-weight="600">DRAWABLE AREA</text>
-                <text x="12" y="${(DRAW_Y + DRAW_H / 2 + 0.1).toFixed(2)}" text-anchor="middle" fill="rgba(245,245,242,0.84)" font-family="JetBrains Mono, monospace" font-size="0.60">64.0 × 68.9 mm · FLUSH L/R</text>
-                <text x="12" y="${(DRAW_Y + DRAW_H / 2 + 1.15).toFixed(2)}" text-anchor="middle" fill="rgba(245,245,242,0.48)" font-family="JetBrains Mono, monospace" font-size="0.46">TOP GAP 2 mm · BOTTOM GAP 6 mm</text>
-                <text x="12" y="${(DRAW_Y2 + 0.96).toFixed(2)}" text-anchor="middle" fill="rgba(245,245,242,0.45)" font-family="JetBrains Mono, monospace" font-size="0.44">6.0 mm CLEARANCE</text>
-              </g>
-            ` : ""}
+            <!-- 6 mm anti-mistake clearance zone label (visible in v4) -->
+            <text id="optBufferLabel" class="morph" x="54" y="103.8" text-anchor="middle" fill="rgba(245,245,242,0.55)"
+              font-family="JetBrains Mono, monospace" font-size="2.0">6.0 mm ANTI-MISTAKE BUFFER</text>
 
-            ${showHits ? `
-              <g>
-                ${hitRects}
-                <text x="12" y="34.55" text-anchor="middle" fill="${mode === "hits" ? "var(--accent)" : "rgba(245,245,242,0.52)"}" font-family="JetBrains Mono, monospace" font-size="0.56">5 × 14.1 mm GAPLESS HIT ZONES (+0.875c QUIET BLEED)</text>
-              </g>
-            ` : ""}
+            <!-- Morphing 5 Touch Target Hit Zones -->
+            <g id="optHitsGroup" class="morph">${hitsSvg}</g>
 
-            <g stroke="rgba(245,245,242,0.85)" stroke-width="0.14" stroke-linecap="square">
-              <g transform="translate(${iconCenters[0] - 0.9} ${iconY - 0.9}) scale(0.1125)">
-                <path d="M1.5 5.2V1.5H5.2M10.8 1.5H14.5V5.2M14.5 10.8V14.5H10.8M5.2 14.5H1.5V10.8" stroke-width="1.6"/>
-                <line x1="1.2" y1="8" x2="14.8" y2="8" stroke-width="1.8"/>
-              </g>
-              <g transform="translate(${iconCenters[1] - 0.9} ${iconY - 0.9}) scale(0.1125)" fill="rgba(245,245,242,0.85)" stroke="none">
-                <path d="M8 1.5C6.1 1.5 5 2.6 5 4.1C5 5.3 6 6.1 6.3 7.3L6.4 8.5H2.4C1.9 8.5 1.6 8.9 1.6 9.4V11.6H14.4V9.4C14.4 8.9 14.1 8.5 13.6 8.5H9.6L9.7 7.3C10 6.1 11 5.3 11 4.1C11 2.6 9.9 1.5 8 1.5Z"/>
-                <rect x="2.4" y="13.1" width="11.2" height="1.6"/>
-              </g>
-              <g transform="translate(${iconCenters[2] - 0.9} ${iconY - 0.9}) scale(0.1125)">
-                <polyline points="8.8,2 14,2 14,7.2" stroke-width="1.8"/>
-                <polyline points="7.2,14 2,14 2,8.8" stroke-width="1.8"/>
-                <line x1="2.6" y1="13.4" x2="13.4" y2="2.6" stroke-width="1.8"/>
-              </g>
-              <g transform="translate(${iconCenters[3] - 0.9} ${iconY - 0.9}) scale(0.1125)">
-                <rect x="5.4" y="1.4" width="5.2" height="7.6" rx="2.6" fill="rgba(245,245,242,0.85)" stroke="none"/>
-                <path d="M3.4 6.8V7.6A4.6 4.6 0 0 0 12.6 7.6V6.8" stroke-width="1.55"/>
-                <line x1="8" y1="12.2" x2="8" y2="14.5" stroke-width="1.6"/>
-                <line x1="4.8" y1="14.5" x2="11.2" y2="14.5" stroke-width="1.65"/>
-              </g>
-              <g transform="translate(${iconCenters[4] - 0.9} ${iconY - 0.9}) scale(0.1125)">
-                <polygon points="8,1.8 14.2,5 8,8.2 1.8,5" stroke-width="1.55"/>
-                <polyline points="1.8,8.1 8,11.3 14.2,8.1" stroke-width="1.55"/>
-                <polyline points="1.8,11.2 8,14.4 14.2,11.2" stroke-width="1.55"/>
-              </g>
+            <!-- Real-scale Ø 13 mm fingertip touch contact indicator -->
+            <g id="optFingerGroup">
+              <circle id="optFingerCircle" cx="39.88" cy="113.25" r="6.5"
+                fill="rgba(255,79,43,0.16)" stroke="#ff4f2b" stroke-width="0.65"/>
+              <circle id="optFingerDot" cx="39.88" cy="113.25" r="1.25" fill="#ff4f2b"/>
+              <line id="optFingerLine" x1="39.88" y1="119.75" x2="39.88" y2="134.8" stroke="#ff4f2b" stroke-width="0.4" stroke-dasharray="1 0.8"/>
+              <text id="optFingerTag" x="54" y="138.2" text-anchor="middle" fill="#ff4f2b"
+                font-family="JetBrains Mono, monospace" font-size="2.35" font-weight="600">Ø 13 mm · CLEAN HIT</text>
             </g>
           </svg>
         `;
       }
 
-      document.querySelectorAll(".sz-btn").forEach((btn) => {
+      let optCur = {
+        cell: 3.763,
+        cardW: 101.6,
+        cardH: 131.7,
+        dx: 22.0, dy: 31.3, dw: 64.0, dh: 68.9,
+        quiet: 0.85, frame: 0, hits: 1, finger: 1,
+        fcx: 39.88, fcy: 113.25,
+        hr: OPT_STATES.v4.hitRects.map((r) => ({ ...r })),
+      };
+      let optRaf = null;
+
+      function paintOpt(p, key) {
+        const st = OPT_STATES[key];
+        const ox = (108 - p.cardW) / 2 + 1.5 * p.cell;
+        const oy = (140 - p.cardH) / 2 + 1.5 * p.cell;
+        const mg = document.getElementById("optMarkerGroup");
+        if (mg) mg.setAttribute("transform", `translate(${ox.toFixed(2)} ${oy.toFixed(2)}) scale(${p.cell.toFixed(4)})`);
+
+        const qg = document.getElementById("optQuietGroup");
+        if (qg) qg.style.opacity = p.quiet.toFixed(3);
+        const lf = document.getElementById("optLegacyFrame");
+        if (lf) lf.style.opacity = p.frame.toFixed(3);
+
+        const dr = document.getElementById("optDrawRect");
+        if (dr) {
+          dr.setAttribute("x", p.dx.toFixed(2));
+          dr.setAttribute("y", p.dy.toFixed(2));
+          dr.setAttribute("width", p.dw.toFixed(2));
+          dr.setAttribute("height", p.dh.toFixed(2));
+        }
+        const dl = document.getElementById("optDrawLabel");
+        const ds = document.getElementById("optDrawSub");
+        const cy = p.dy + p.dh / 2;
+        if (dl) dl.setAttribute("y", (cy - 1.5).toFixed(1));
+        if (ds) {
+          ds.setAttribute("y", (cy + 3.2).toFixed(1));
+          ds.textContent = `${p.dw.toFixed(1)} × ${p.dh.toFixed(1)} mm`;
+        }
+
+        const bl = document.getElementById("optBufferLabel");
+        if (bl) bl.style.opacity = key === "v4" ? "1" : "0";
+
+        const hg = document.getElementById("optHitsGroup");
+        if (hg) hg.style.opacity = p.hits.toFixed(3);
+        p.hr.forEach((r, i) => {
+          const el = document.getElementById(`optHit${i}`);
+          if (!el) return;
+          el.setAttribute("x", r.x.toFixed(2));
+          el.setAttribute("y", r.y.toFixed(2));
+          el.setAttribute("width", r.w.toFixed(2));
+          el.setAttribute("height", r.h.toFixed(2));
+          const isTouched = i === 1;
+          const isOverlapNeighbor = st.fingerDanger && (i === 0 || i === 2);
+          el.setAttribute(
+            "stroke",
+            isOverlapNeighbor
+              ? "#ff4f2b"
+              : isTouched && key === "v4"
+                ? "#f5f5f2"
+                : "rgba(245,245,242,0.58)"
+          );
+          el.setAttribute(
+            "fill",
+            isOverlapNeighbor
+              ? "rgba(255,79,43,0.18)"
+              : isTouched && key === "v4"
+                ? "rgba(245,245,242,0.14)"
+                : "rgba(245,245,242,0.05)"
+          );
+        });
+
+        const fg = document.getElementById("optFingerGroup");
+        if (fg) fg.style.opacity = p.finger.toFixed(3);
+        const fc = document.getElementById("optFingerCircle");
+        const fd = document.getElementById("optFingerDot");
+        const fl = document.getElementById("optFingerLine");
+        const ft = document.getElementById("optFingerTag");
+        const fColor = st.fingerDanger ? "#ff4f2b" : "#f5f5f2";
+        if (fc) {
+          fc.setAttribute("cx", p.fcx.toFixed(2));
+          fc.setAttribute("cy", p.fcy.toFixed(2));
+          fc.setAttribute("stroke", fColor);
+          fc.setAttribute("fill", st.fingerDanger ? "rgba(255,79,43,0.24)" : "rgba(245,245,242,0.16)");
+        }
+        if (fd) {
+          fd.setAttribute("cx", p.fcx.toFixed(2));
+          fd.setAttribute("cy", p.fcy.toFixed(2));
+          fd.setAttribute("fill", fColor);
+        }
+        if (fl) {
+          fl.setAttribute("x1", p.fcx.toFixed(2));
+          fl.setAttribute("y1", (p.fcy + 6.5).toFixed(2));
+          fl.setAttribute("x2", p.fcx.toFixed(2));
+          fl.setAttribute("stroke", fColor);
+        }
+        if (ft) {
+          ft.setAttribute("fill", st.fingerDanger ? "#ff4f2b" : "rgba(245,245,242,0.86)");
+          ft.textContent = st.fingerDanger ? "Ø 13 mm FINGERTIP · OVERLAPS NEIGHBOR" : "Ø 13 mm FINGERTIP · CLEAN SINGLE HIT";
+        }
+      }
+
+      function applyOptStage(key, instant = false) {
+        const st = OPT_STATES[key];
+        if (!st) return;
+
+        // Telemetry updates
+        const badge = document.getElementById("optBadge");
+        const note = document.getElementById("optNote");
+        const drawVal = document.getElementById("optDrawVal");
+        const touchVal = document.getElementById("optTouchVal");
+        const fingerVal = document.getElementById("optFingerVal");
+        const drawBar = document.getElementById("optDrawBar");
+        const touchBar = document.getElementById("optTouchBar");
+
+        if (badge) badge.textContent = st.badge;
+        if (note) note.textContent = st.note;
+        if (drawVal) drawVal.textContent = st.drawVal;
+        if (touchVal) touchVal.textContent = st.touchVal;
+        if (fingerVal) {
+          fingerVal.textContent = st.fingerVal;
+          fingerVal.style.color = st.fingerDanger ? "var(--accent)" : "var(--fg)";
+        }
+        if (drawBar) drawBar.style.transform = `scaleX(${st.drawRatio})`;
+        if (touchBar) {
+          touchBar.style.transform = `scaleX(${st.touchRatio})`;
+          touchBar.classList.toggle("is-accent", key === "v4");
+        }
+
+        const target = {
+          cell: st.cell, cardW: st.cardW, cardH: st.cardH,
+          dx: st.drawRect.x, dy: st.drawRect.y, dw: st.drawRect.w, dh: st.drawRect.h,
+          quiet: st.showQuiet, frame: st.showFrame, hits: st.showHits, finger: st.showFinger,
+          fcx: st.fingerPos.cx, fcy: st.fingerPos.cy,
+          hr: st.hitRects.map((r) => ({ ...r })),
+        };
+
+        if (optRaf) cancelAnimationFrame(optRaf);
+        if (instant) {
+          optCur = target;
+          paintOpt(optCur, key);
+          return;
+        }
+
+        const start = { ...optCur, hr: optCur.hr.map((r) => ({ ...r })) };
+        let t0 = null;
+        const dur = 760;
+        const lerp = (a, b, t) => a + (b - a) * t;
+
+        function stepAnim(now) {
+          if (t0 === null) t0 = now;
+          const raw = Math.max(0, Math.min(1, (now - t0) / dur));
+          const e = 1 - Math.pow(1 - raw, 3);
+          optCur = {
+            cell: lerp(start.cell, target.cell, e),
+            cardW: lerp(start.cardW, target.cardW, e),
+            cardH: lerp(start.cardH, target.cardH, e),
+            dx: lerp(start.dx, target.dx, e),
+            dy: lerp(start.dy, target.dy, e),
+            dw: lerp(start.dw, target.dw, e),
+            dh: lerp(start.dh, target.dh, e),
+            quiet: lerp(start.quiet, target.quiet, e),
+            frame: lerp(start.frame, target.frame, e),
+            hits: lerp(start.hits, target.hits, e),
+            finger: lerp(start.finger, target.finger, e),
+            fcx: lerp(start.fcx, target.fcx, e),
+            fcy: lerp(start.fcy, target.fcy, e),
+            hr: target.hr.map((tr, i) => ({
+              x: lerp(start.hr[i].x, tr.x, e),
+              y: lerp(start.hr[i].y, tr.y, e),
+              w: lerp(start.hr[i].w, tr.w, e),
+              h: lerp(start.hr[i].h, tr.h, e),
+            })),
+          };
+          paintOpt(optCur, key);
+          if (raw < 1) {
+            optRaf = requestAnimationFrame(stepAnim);
+          } else {
+            optRaf = null;
+          }
+        }
+        optRaf = requestAnimationFrame(stepAnim);
+      }
+
+      function syncOptStep(step, instant = false) {
+        const idx = Math.max(0, Math.min(OPT_ORDER.length - 1, step));
+        const key = OPT_ORDER[idx];
+        document.querySelectorAll("[data-opt-step]").forEach((b) =>
+          b.classList.toggle("is-on", Number(b.dataset.optStep) === idx)
+        );
+        const shouldInstant = instant || optRenderedKey === null;
+        optRenderedKey = key;
+        applyOptStage(key, shouldInstant);
+      }
+
+      document.querySelectorAll("[data-opt-step]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
-          document.querySelectorAll(".sz-btn").forEach((b) => b.classList.remove("is-on"));
-          btn.classList.add("is-on");
-          renderSafeZoneViz(btn.dataset.szMode);
+          goTo(current, Number(btn.dataset.optStep));
         });
       });
 
@@ -2354,7 +2712,8 @@
 
       function goTo(index, step = 0, updateHash = true) {
         const clamped = Math.max(0, Math.min(total - 1, index));
-        if (clamped !== current) {
+        const isSlideChange = clamped !== current;
+        if (isSlideChange) {
           pauseYouTubeOnSlide(slides[current]);
         }
         slides.forEach((s, i) => s.classList.toggle("is-active", i === clamped));
@@ -2363,6 +2722,9 @@
         const maxStep = getMaxStep(slides[current]);
         currentStep = step === "end" ? maxStep : Math.max(0, Math.min(maxStep, step));
         applyStepState(slides[current], currentStep);
+        if (slides[current].hasAttribute("data-opt-slide")) {
+          syncOptStep(currentStep, isSlideChange);
+        }
         updateHud();
 
         if (updateHash) {
@@ -2555,9 +2917,10 @@
         }
       }
 
-      // Initialize icon sheet, safe zone viz, hash state, and 7-minute timer
+      // Initialize icon sheet, click-driven evolution viz, hash state, and 7-minute timer
       renderIconSheet();
-      renderSafeZoneViz("all");
+      mountOptSvg();
+      syncOptStep(0, true);
       const init = parseHash();
       goTo(init.slide, init.step, false);
       requestAnimationFrame(tickTimer);
