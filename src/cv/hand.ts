@@ -133,20 +133,37 @@ export class HandTracker {
   }
 
   /** Run hand landmark inference on the current frame of an HTMLVideoElement. */
-  detectVideo(video: HTMLVideoElement, timestampMs = performance.now()): HandFrameResult {
-    const width = video.videoWidth;
-    const height = video.videoHeight;
-    if (this.closed || !width || !height || video.readyState < 2) {
+  detectVideo(
+    video: HTMLVideoElement,
+    timestampMs = performance.now(),
+    outputWidth?: number,
+    outputHeight?: number,
+  ): HandFrameResult {
+    const srcW = video.videoWidth;
+    const srcH = video.videoHeight;
+    const width = outputWidth ?? srcW;
+    const height = outputHeight ?? srcH;
+    if (this.closed || !srcW || !srcH || video.readyState < 2) {
       return { hands: [], width, height, processMs: 0 };
     }
     return this.detectSource(video, width, height, timestampMs);
   }
 
-  /** Run hand landmark inference on an HTMLCanvasElement (e.g. lens-undistorted video frame). */
-  detectCanvas(canvas: HTMLCanvasElement, timestampMs = performance.now()): HandFrameResult {
-    const width = canvas.width;
-    const height = canvas.height;
-    if (this.closed || !width || !height) {
+  /**
+   * Run hand landmark inference on an HTMLCanvasElement (e.g. a proportionally downscaled raw frame).
+   * Optional `outputWidth`/`outputHeight` project normalized landmarks directly into full raw frame pixels.
+   */
+  detectCanvas(
+    canvas: HTMLCanvasElement,
+    timestampMs = performance.now(),
+    outputWidth?: number,
+    outputHeight?: number,
+  ): HandFrameResult {
+    const srcW = canvas.width;
+    const srcH = canvas.height;
+    const width = outputWidth ?? srcW;
+    const height = outputHeight ?? srcH;
+    if (this.closed || !srcW || !srcH) {
       return { hands: [], width, height, processMs: 0 };
     }
     return this.detectSource(canvas, width, height, timestampMs);

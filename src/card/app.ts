@@ -45,6 +45,7 @@ import {
   CARD_BUTTONS,
   CARD_CANVAS,
   CARD_CAPTURE_WINDOW,
+  CARD_CELL_MM,
   CARD_GRID,
   CARD_HOLD_EXIT_RADIUS_CELLS,
   CARD_INK_SWATCH,
@@ -56,6 +57,7 @@ import {
   pixelToMarkerCell,
   PROGRAMMABLE_CLEAR_DWELL_MS,
   stripDistortion,
+  undistortHandFrame,
 } from "./layout.ts";
 import {
   loadSavedGeminiKey,
@@ -91,7 +93,6 @@ import {
   type TraceSession,
   updateTraceSession,
 } from "./trace.ts";
-import { VideoUndistorter } from "./undistort.ts";
 import {
   buildVersionRingLayout,
   CardVersionStore,
@@ -160,7 +161,6 @@ export type InkInstance = {
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const cameraSel = $<HTMLSelectElement>("camera");
 const resSel = $<HTMLSelectElement>("resolution");
-const cellSel = $<HTMLSelectElement>("cell");
 const idsIn = $<HTMLInputElement>("ids");
 const dwellIn = $<HTMLInputElement>("dwell");
 const showInkCb = $<HTMLInputElement>("showInk");
@@ -202,9 +202,35 @@ const video = $<HTMLVideoElement>("video");
 const rawCanvas = document.createElement("canvas");
 const rawCtx = rawCanvas.getContext("2d", { willReadFrequently: true })!;
 
+// Optional downscale canvas for MediaPipe HandLandmarker (proportional resize of raw video only, zero warp/transform).
+const HAND_DETECT_MAX_DIM = 960;
+const handInputCanvas = document.createElement("canvas");
+const handInputCtx = handInputCanvas.getContext("2d")!;
+
+function detectHandsOnRawVideo(
+  trackerInstance: HandTracker,
+  vid: HTMLVideoElement,
+  frameW: number,
+  frameH: number,
+  nowMs: number,
+): HandFrameResult {
+  const longest = Math.max(frameW, frameH);
+  if (longest <= HAND_DETECT_MAX_DIM) {
+    return trackerInstance.detectVideo(vid, nowMs, frameW, frameH);
+  }
+  const scale = HAND_DETECT_MAX_DIM / longest;
+  const targetW = Math.max(1, Math.round(frameW * scale));
+  const targetH = Math.max(1, Math.round(frameH * scale));
+  if (handInputCanvas.width !== targetW || handInputCanvas.height !== targetH) {
+    handInputCanvas.width = targetW;
+    handInputCanvas.height = targetH;
+  }
+  handInputCtx.drawImage(vid, 0, 0, targetW, targetH);
+  return trackerInstance.detectCanvas(handInputCanvas, nowMs, frameW, frameH);
+}
+
 const topDownRenderer = new TopDownVideoRenderer(bgCanvas);
 const traceRenderer = new TraceRenderer(traceCanvas);
-const videoUndistorter = new VideoUndistorter();
 const deskPlane = new DeskPlaneEstimator(0.08);
 const handFilter = new HandOneEuroFilter();
 
@@ -354,7 +380,6 @@ function enterTraceMode(markerId: number, versionIndex: number, markerH: ArrayLi
   sound.clearAllDwells();
   sound.playTrigger();
 
-  const cellMm = +cellSel.value || 3.76;
   const cardScale = getCardScale(markerId);
   traceSession = createTraceSession(
     markerId,
@@ -362,7 +387,7 @@ function enterTraceMode(markerId: number, versionIndex: number, markerH: ArrayLi
     entry.label,
     entry.content,
     cardScale,
-    cellMm,
+    CARD_CELL_MM,
     markerH,
     nowMs,
   );
@@ -1003,20 +1028,19 @@ async function refreshCameras(): Promise<void> {
 }
 
 function applyOptions(): void {
-  const cellMm = +cellSel.value;
   const calibrating = calibrationCtrl.isActive;
   tracker?.setOptions({
     camera: calibrating ? calibrationCtrl.currentBootstrapCamera : activeCameraIntrinsics,
     debug: calibrating,
-    cellMm,
+    cellMm: CARD_CELL_MM,
     idCount: Math.max(4, Math.min(4096, +idsIn.value || 128)),
     minKnownBits: 14,
   });
-  inkExtractor.cellMm = cellMm;
+  inkExtractor.cellMm = CARD_CELL_MM;
   hover.dwellMs = Math.max(100, +dwellIn.value || 1000);
 }
 
-for (const el of [cellSel, idsIn, dwellIn]) el.addEventListener("change", applyOptions);
+for (const el of [idsIn, dwellIn]) el.addEventListener("change", applyOptions);
 
 async function start(): Promise<void> {
   errorEl.textContent = "";
@@ -1255,11 +1279,11 @@ async function loop(): Promise<void> {
         const cam = resolveCamera(activeCameraIntrinsics, grab.width, grab.height);
         lastResolvedCam = cam;
         // Exact finger-tracking pipeline:
-        //   raw video -> lens intrinsics correction -> MediaPipe -> 1€ filter -> perspective projection
-        const undistortedFrame = videoUndistorter.render(video, grab.width, grab.height, cam);
-        const rawHandRes = handTracker.detectCanvas(undistortedFrame, now);
-        const handRes = handFilter.filter(rawHandRes, now);
-        // Landmarks are already in ideal (undistorted) pixel coordinates, so perspective projection skips distortion.
+        //   raw video (proportionally downscaled if >960px, untransformed) -> MediaPipe -> 1€ filter -> landmark undistortion -> perspective projection
+        const rawHandRes = detectHandsOnRawVideo(handTracker, video, grab.width, grab.height, now);
+        const smoothedHandRes = handFilter.filter(rawHandRes, now);
+        const handRes = undistortHandFrame(smoothedHandRes, cam);
+        // Landmarks are now in ideal (undistorted) pixel coordinates, so perspective projection skips distortion.
         const handCam = stripDistortion(cam);
 
         for (const marker of grab.markers) {
@@ -1596,9 +1620,8 @@ async function loop(): Promise<void> {
                 sourceKind = existing.kind === "rendered" ? "rendered" : "scanned";
               } else {
                 const pose = cardCanvasDeskTransform(view, marker.H);
-                const cellMm = +cellSel.value || 3.76;
-                srcW = pose?.widthMm ?? CARD_CANVAS.w * cellMm;
-                srcH = pose?.heightMm ?? CARD_CANVAS.h * cellMm;
+                srcW = pose?.widthMm ?? CARD_CANVAS.w * CARD_CELL_MM;
+                srcH = pose?.heightMm ?? CARD_CANVAS.h * CARD_CELL_MM;
 
                 const acc = printBursts.get(ev.markerId);
                 const burst = acc?.finalize(inkExtractor);

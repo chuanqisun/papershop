@@ -14,7 +14,7 @@
 import type { ResolvedCamera } from "../cv/tracker.ts";
 import type { RgbColor } from "./ink.ts";
 import { rgbToHex } from "./ink.ts";
-import { CARD_CANVAS, CARD_PAPER_REF, markerCellToPixel } from "./layout.ts";
+import { CARD_CANVAS, CARD_CELL_MM, CARD_PAPER_REF, markerCellToPixel } from "./layout.ts";
 
 export type InkExtractOptions = {
   /** Rectified canvas width in pixels (default 196, ~12 px/cell). */
@@ -217,7 +217,7 @@ export class CardInkExtractor {
     this.fullStrength = options.fullStrength ?? 0.26;
     this.minCosine = options.minCosine ?? 0.78;
     this.minSwatchStrength = options.minSwatchStrength ?? 0.2;
-    this.cellMm = options.cellMm ?? 3.76;
+    this.cellMm = options.cellMm ?? CARD_CELL_MM;
     this.edgeIgnoreMm = options.edgeIgnoreMm ?? 0;
     this.bottomIgnoreMm = options.bottomIgnoreMm ?? 0;
 

@@ -1,9 +1,9 @@
 /*
  * One Euro Filter (Casiez, Roussel, Vogel — CHI 2012) for low-latency, low-jitter finger tracking.
  *
- * Operates in canonical 1000-unit ideal (lens-undistorted) image space BEFORE perspective
- * projection so velocity estimation is resolution-independent and free of lens warp or
- * projective foreshortening.
+ * Operates in canonical 1000-unit raw camera image space BEFORE lens undistortion and perspective
+ * projection so velocity estimation is resolution-independent and smooths raw MediaPipe landmarks
+ * cleanly before nonlinear undistortion / homography warping.
  *
  * Includes distance-based multi-hand track association with expiry so hand index swaps or
  * re-entries never cause cross-hand fly-in trails.
@@ -24,7 +24,7 @@ export type OneEuroParams = {
 
 export const DEFAULT_ONE_EURO_PARAMS: Readonly<OneEuroParams> = {
   enabled: true,
-  minCutoff: 3,
+  minCutoff: 1,
   beta: 0.1,
   dCutoff: 1,
 };
@@ -92,7 +92,7 @@ type HandTrack = {
 };
 
 /**
- * Multi-hand One Euro Filter applied to MediaPipe landmarks in lens-undistorted image space.
+ * Multi-hand One Euro Filter applied to raw MediaPipe landmarks before landmark undistortion.
  */
 export class HandOneEuroFilter {
   params: OneEuroParams;
@@ -120,7 +120,7 @@ export class HandOneEuroFilter {
 
   /**
    * Filter all detected hands at timestamp `nowMs`.
-   * Expects landmarks from a lens-undistorted image and returns filtered ideal pixel coordinates.
+   * Smooths landmarks in raw image space and returns filtered pixel coordinates ready for undistortion.
    */
   filter(frame: HandFrameResult, nowMs: number): HandFrameResult {
     if (!this.params.enabled || frame.hands.length === 0) {

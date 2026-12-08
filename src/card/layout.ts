@@ -10,10 +10,11 @@
  *   Drawable canvas: flush to L/R quiet zones (3.5..20.5c), 2 mm gap below top circle, 6 mm gap above buttons
  */
 
+import { HAND_LANDMARK, type HandDetection, type HandFrameResult } from "../cv/hand.ts";
 import type { ResolvedCamera } from "../cv/tracker.ts";
 
-/** Canonical 4-up US Letter cell pitch (mm/cell), matching docs/08-card-exp.html. */
-const CARD_CELL_MM_4UP = 203.2 / 54; // 3.76296296 mm
+/** Canonical 4-up US Letter card cell pitch (mm/cell), exact match with docs/08-card-exp.html. */
+export const CARD_CELL_MM = 203.2 / 54; // 3.76296296 mm
 const BTN_SW = 0.12;
 const SWATCH_R = 0.78;
 const ICON_VIS = 2.0;                         // 2.00 cells = 7.53 mm printed icon footprint
@@ -78,8 +79,8 @@ const BTN_TRAY_X0 = SX - BTN_PAD;               // 2.625 (0.625c clear of left m
 const BOT_TRAY_TOP = SY2 - ICON_VIS - BTN_PAD;  // 25.625 (bottom = 29.375, 0.625c clear of bottom marker)
 
 // True drawable area gaps (matching docs/08-card-exp.html): flush L/R, 2 mm top gap, 6 mm bottom gap to top of buttons
-const GAP_TOP_CELLS = 2.0 / CARD_CELL_MM_4UP;    // 0.5315c (2.0 mm)
-const GAP_BOTTOM_CELLS = 6.0 / CARD_CELL_MM_4UP; // 1.5945c (6.0 mm)
+const GAP_TOP_CELLS = 2.0 / CARD_CELL_MM;    // 0.5315c (2.0 mm)
+const GAP_BOTTOM_CELLS = 6.0 / CARD_CELL_MM; // 1.5945c (6.0 mm)
 
 /** Top-left pen-fill circle used to sample the card's ink color (outer stroke tangent to SAFE_X & SAFE_Y). */
 export const CARD_INK_SWATCH: CardInkSwatchDef = {
@@ -182,22 +183,72 @@ export function distortPixel(cam: ResolvedCamera, u: number, v: number): [number
   return [cam.cx + cam.fx * xd, cam.cy + cam.fy * yd];
 }
 
-/** Remove Brown-Conrady lens distortion from a raw camera pixel coordinate. */
+/** Remove Brown-Conrady lens distortion from a raw camera pixel coordinate via Newton-Raphson. */
 export function undistortPixel(cam: ResolvedCamera, u: number, v: number): [number, number] {
   if (!hasDistortion(cam)) return [u, v];
   const xd = (u - cam.cx) / cam.fx;
   const yd = (v - cam.cy) / cam.fy;
+  const { k1, k2, p1, p2 } = cam;
   let x = xd;
   let y = yd;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     const r2 = x * x + y * y;
-    const rad = 1 + cam.k1 * r2 + cam.k2 * r2 * r2;
-    const dx = 2 * cam.p1 * x * y + cam.p2 * (r2 + 2 * x * x);
-    const dy = cam.p1 * (r2 + 2 * y * y) + 2 * cam.p2 * x * y;
-    x = (xd - dx) / rad;
-    y = (yd - dy) / rad;
+    const rad = 1 + k1 * r2 + k2 * r2 * r2;
+    const errX = x * rad + 2 * p1 * x * y + p2 * (r2 + 2 * x * x) - xd;
+    const errY = y * rad + p1 * (r2 + 2 * y * y) + 2 * p2 * x * y - yd;
+    if (errX * errX + errY * errY < 1e-16) break;
+
+    const dr = k1 + 2 * k2 * r2;
+    const j00 = rad + 2 * x * x * dr + 2 * p1 * y + 6 * p2 * x;
+    const j01 = 2 * x * y * dr + 2 * p1 * x + 2 * p2 * y;
+    const j11 = rad + 2 * y * y * dr + 6 * p1 * y + 2 * p2 * x;
+    const det = j00 * j11 - j01 * j01;
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-12) break;
+
+    const dx = (j11 * errX - j01 * errY) / det;
+    const dy = (-j01 * errX + j00 * errY) / det;
+    x -= dx;
+    y -= dy;
+    if (dx * dx + dy * dy < 1e-16) break;
   }
   return [cam.cx + cam.fx * x, cam.cy + cam.fy * y];
+}
+
+/**
+ * Apply Brown-Conrady lens undistortion to all detected hand landmarks AFTER MediaPipe inference
+ * and temporal smoothing, mapping raw camera pixel coordinates into ideal (undistorted) pixel space.
+ */
+export function undistortHandFrame(frame: HandFrameResult, cam: ResolvedCamera): HandFrameResult {
+  if (!hasDistortion(cam) || frame.hands.length === 0) return frame;
+  const invW = frame.width > 0 ? 1 / frame.width : 0;
+  const invH = frame.height > 0 ? 1 / frame.height : 0;
+
+  const hands: HandDetection[] = frame.hands.map((hand) => {
+    const pixels = hand.pixels.map((pt) => {
+      const [ux, uy] = undistortPixel(cam, pt.x, pt.y);
+      return { x: ux, y: uy, z: pt.z };
+    });
+    const normalized = hand.normalized.map((lm, i) => ({
+      ...lm,
+      x: pixels[i].x * invW,
+      y: pixels[i].y * invH,
+    }));
+    return {
+      handedness: hand.handedness,
+      score: hand.score,
+      trackId: hand.trackId,
+      normalized,
+      pixels,
+      indexTip: pixels[HAND_LANDMARK.INDEX_FINGER_TIP],
+    };
+  });
+
+  return {
+    hands,
+    width: frame.width,
+    height: frame.height,
+    processMs: frame.processMs,
+  };
 }
 
 /** Project a marker-grid cell coordinate (mx, my) to a raw camera pixel (u, v). */
