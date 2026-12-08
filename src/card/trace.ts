@@ -68,7 +68,7 @@ export type TraceSession = {
   startedAtMs: number;
   /** In-plane sheet rotation as seen by the camera (radians, clockwise). */
   sheetAngle: number;
-  /** Display orientation offset (Math.PI matches card.html's 180-deg top-down view). */
+  /** Display orientation offset (Math.PI matches index.html's 180-deg top-down view). */
   viewOffset: number;
   /** True when the tracked card was detected on the latest frame. */
   tracking: boolean;

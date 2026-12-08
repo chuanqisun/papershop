@@ -1,5 +1,5 @@
 /*
- * Guided in-browser camera calibration UI controller for card.html.
+ * Guided in-browser camera calibration UI controller for index.html.
  *
  * Renders the raw camera feed + 3x3 coverage grid + 3D-tilted card guide + live
  * per-junction match dots (green = matched, red = missing) + stability lock ring,
