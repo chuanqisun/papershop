@@ -70,6 +70,7 @@
         position: relative;
         width: 100%;
         background: #141416;
+        overflow: hidden;
       }
       #bgView {
         display: block;
@@ -99,7 +100,8 @@
       body.trace-mode #stats,
       body.trace-mode .sidebar,
       body.trace-mode .stage-head,
-      body.trace-mode #bgView {
+      body.trace-mode #bgView,
+      body.trace-mode #cameraHud {
         display: none;
       }
       body.trace-mode #main {
@@ -306,6 +308,318 @@
         text-transform: none;
         font-weight: 500;
       }
+      #toggleCameraAdjust.active {
+        background: #111;
+        color: #fff;
+        border: 1px solid #111;
+      }
+      /* Minimalist Manual Camera Focus & Exposure HUD */
+      #cameraHud {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        touch-action: none;
+        user-select: none;
+        cursor: crosshair;
+        font: 11px/1.2 ui-monospace, monospace;
+        color: #f4f4f5;
+      }
+      #cameraHud[hidden] {
+        display: none;
+      }
+      #camHudStatus {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 4;
+        padding: 4px 8px;
+        background: rgba(10, 10, 12, 0.88);
+        border: 1px solid rgba(248, 113, 113, 0.75);
+        color: #fecaca;
+        font-size: 10px;
+        pointer-events: none;
+      }
+      #camHudStatus[hidden] {
+        display: none;
+      }
+      #camReticleRing {
+        position: absolute;
+        z-index: 1;
+        border-radius: 50%;
+        border: 1.5px solid rgba(255, 255, 255, 0.92);
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.85),
+          inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+        cursor: grab;
+      }
+      #camReticleRing[data-dragging="true"] {
+        cursor: grabbing;
+        border-color: #ffffff;
+      }
+      .cam-reticle-cross {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .cam-reticle-cross::before,
+      .cam-reticle-cross::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(255, 255, 255, 0.6);
+        box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+      }
+      .cam-reticle-cross::before {
+        width: 18px;
+        height: 1px;
+        mask-image: linear-gradient(to right, #000 0 6px, transparent 6px 12px, #000 12px 100%);
+        -webkit-mask-image: linear-gradient(to right, #000 0 6px, transparent 6px 12px, #000 12px 100%);
+      }
+      .cam-reticle-cross::after {
+        width: 1px;
+        height: 18px;
+        mask-image: linear-gradient(to bottom, #000 0 6px, transparent 6px 12px, #000 12px 100%);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0 6px, transparent 6px 12px, #000 12px 100%);
+      }
+      /* Vertical Focus & Exposure Meters */
+      .cam-meter {
+        position: absolute;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        pointer-events: auto;
+      }
+      .cam-meter.left {
+        flex-direction: row;
+      }
+      .cam-meter.right {
+        flex-direction: row-reverse;
+      }
+      .cam-meter[data-disabled="true"] {
+        opacity: 0.42;
+      }
+      .cam-meter-readout {
+        min-width: 58px;
+        padding: 4px 6px;
+        background: rgba(10, 10, 12, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        backdrop-filter: blur(2px);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        cursor: ns-resize;
+        transition: border-color 0.12s ease, background-color 0.12s ease;
+      }
+      .cam-meter.left .cam-meter-readout {
+        text-align: right;
+      }
+      .cam-meter.right .cam-meter-readout {
+        text-align: left;
+      }
+      .cam-meter:not([data-disabled="true"]):hover .cam-meter-readout,
+      .cam-meter[data-active="true"] .cam-meter-readout {
+        border-color: rgba(255, 255, 255, 0.88);
+        background: rgba(16, 16, 20, 0.94);
+      }
+      .cam-meter[data-disabled="true"] .cam-meter-readout,
+      .cam-meter[data-disabled="true"] .cam-meter-track {
+        cursor: not-allowed;
+      }
+      .cam-meter-tag {
+        font-size: 9px;
+        letter-spacing: 0.08em;
+        color: #9ca3af;
+      }
+      .cam-meter-val {
+        font-size: 11px;
+        font-weight: 700;
+        color: #ffffff;
+        white-space: nowrap;
+      }
+      .cam-meter-track {
+        position: relative;
+        width: 22px;
+        height: 112px;
+        background: rgba(10, 10, 12, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.26);
+        backdrop-filter: blur(2px);
+        cursor: ns-resize;
+        outline: none;
+        transition: border-color 0.12s ease, background-color 0.12s ease;
+      }
+      .cam-meter:not([data-disabled="true"]):hover .cam-meter-track,
+      .cam-meter[data-active="true"] .cam-meter-track,
+      .cam-meter-track:focus-visible {
+        border-color: #ffffff;
+        background: rgba(16, 16, 20, 0.94);
+      }
+      .cam-meter-rail {
+        position: absolute;
+        left: 50%;
+        top: 8px;
+        bottom: 8px;
+        width: 2px;
+        transform: translateX(-50%);
+        background: rgba(255, 255, 255, 0.22);
+        pointer-events: none;
+      }
+      .cam-meter-ticks {
+        position: absolute;
+        left: 50%;
+        top: 8px;
+        bottom: 8px;
+        width: 10px;
+        transform: translateX(-50%);
+        background:
+          linear-gradient(to bottom, transparent calc(25% - 0.5px), rgba(255, 255, 255, 0.24) 25%, transparent calc(25% + 0.5px)),
+          linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.36) 50%, transparent calc(50% + 0.5px)),
+          linear-gradient(to bottom, transparent calc(75% - 0.5px), rgba(255, 255, 255, 0.24) 75%, transparent calc(75% + 0.5px));
+        pointer-events: none;
+      }
+      .cam-meter-inner {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 8px;
+        bottom: 8px;
+        pointer-events: none;
+      }
+      .cam-meter-fill {
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        width: 4px;
+        height: 0%;
+        transform: translateX(-50%);
+        background: #ffffff;
+      }
+      .cam-meter-baseline {
+        position: absolute;
+        left: 50%;
+        width: 12px;
+        height: 1px;
+        transform: translate(-50%, 50%);
+        background: rgba(255, 255, 255, 0.55);
+      }
+      .cam-meter-baseline[hidden] {
+        display: none;
+      }
+      .cam-meter-thumb {
+        position: absolute;
+        left: 50%;
+        bottom: 0%;
+        width: 14px;
+        height: 3px;
+        transform: translate(-50%, 50%);
+        background: #ffffff;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.9);
+      }
+      .cam-meter[data-active="true"] .cam-meter-thumb {
+        width: 16px;
+        height: 4px;
+      }
+      .cam-meter[data-disabled="true"] .cam-meter-fill,
+      .cam-meter[data-disabled="true"] .cam-meter-thumb,
+      .cam-meter[data-disabled="true"] .cam-meter-baseline {
+        display: none;
+      }
+      /* Minimalist Sharpness Meter & Histogram Cards */
+      .cam-card {
+        position: absolute;
+        z-index: 3;
+        width: 152px;
+        padding: 5px 7px;
+        background: rgba(10, 10, 12, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        backdrop-filter: blur(2px);
+        pointer-events: auto;
+      }
+      #camSharpness {
+        cursor: pointer;
+      }
+      #camSharpness:hover {
+        border-color: rgba(255, 255, 255, 0.65);
+      }
+      .cam-card-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        line-height: 1.1;
+      }
+      .cam-label {
+        font-size: 9px;
+        letter-spacing: 0.07em;
+        color: #9ca3af;
+      }
+      .cam-val {
+        font-size: 11px;
+        font-weight: 700;
+        color: #ffffff;
+      }
+      .cam-val.at-peak {
+        color: #4ade80;
+      }
+      .cam-sub {
+        font-size: 9px;
+        color: #9ca3af;
+        margin-left: auto;
+      }
+      .cam-sharp-bar {
+        position: relative;
+        height: 6px;
+        margin-top: 5px;
+        background: rgba(255, 255, 255, 0.14);
+        overflow: hidden;
+      }
+      .cam-sharp-bar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(to right, transparent calc(25% - 0.5px), rgba(0, 0, 0, 0.45) 25%, transparent calc(25% + 0.5px)),
+          linear-gradient(to right, transparent calc(50% - 0.5px), rgba(0, 0, 0, 0.45) 50%, transparent calc(50% + 0.5px)),
+          linear-gradient(to right, transparent calc(75% - 0.5px), rgba(0, 0, 0, 0.45) 75%, transparent calc(75% + 0.5px));
+        pointer-events: none;
+      }
+      #camSharpnessFill {
+        height: 100%;
+        width: 0%;
+        background: #ffffff;
+        transition: width 0.08s linear, background-color 0.12s ease;
+      }
+      #camSharpnessFill.at-peak {
+        background: #4ade80;
+      }
+      #camHistogramCanvas {
+        display: block;
+        width: 100%;
+        height: 28px;
+        background: rgba(0, 0, 0, 0.42);
+      }
+      #camHistogram .cam-card-row {
+        margin-top: 4px;
+      }
+      .cam-clip {
+        font-size: 9px;
+        font-weight: 700;
+        padding: 1px 3px;
+        line-height: 1.1;
+      }
+      .cam-clip[hidden] {
+        display: none;
+      }
+      .cam-clip.low {
+        background: #2563eb;
+        color: #ffffff;
+      }
+      .cam-clip.high {
+        background: #ef4444;
+        color: #000000;
+      }
     </style>
   </head>
   <body>
@@ -384,6 +698,7 @@
         <button id="saveApiKeys" type="button">Save Keys</button>
         <span id="apiKeyStatus"></span>
       </span>
+      <button id="toggleCameraAdjust" type="button" aria-pressed="false" title="Toggle manual focus &amp; exposure reticle HUD">Camera</button>
       <button id="resetPlane" type="button">Reset plane</button>
       <button id="toggle">Start</button>
       <span id="error"></span>
@@ -399,6 +714,76 @@
           <canvas id="bgView" width="1280" height="720"></canvas>
           <canvas id="traceView" width="1280" height="720"></canvas>
           <canvas id="overlay" width="1280" height="720"></canvas>
+          <div id="cameraHud" hidden>
+            <div id="camHudStatus" role="status" hidden></div>
+            <div id="camReticleRing" title="Drag to move reticle, or click anywhere on the view">
+              <div class="cam-reticle-cross" aria-hidden="true"></div>
+            </div>
+            <div id="camMeterFocus" class="cam-meter left">
+              <div id="camFocusReadout" class="cam-meter-readout">
+                <span class="cam-meter-tag">FOC</span>
+                <span id="camFocusVal" class="cam-meter-val">—</span>
+              </div>
+              <div
+                id="camFocusTrack"
+                class="cam-meter-track"
+                role="slider"
+                tabindex="0"
+                aria-label="Focus distance"
+                aria-orientation="vertical"
+              >
+                <div class="cam-meter-rail" aria-hidden="true"></div>
+                <div class="cam-meter-ticks" aria-hidden="true"></div>
+                <div class="cam-meter-inner" aria-hidden="true">
+                  <div id="camFocusFill" class="cam-meter-fill"></div>
+                  <div id="camFocusBaseline" class="cam-meter-baseline" hidden></div>
+                  <div id="camFocusThumb" class="cam-meter-thumb"></div>
+                </div>
+              </div>
+            </div>
+            <div id="camMeterExposure" class="cam-meter right">
+              <div id="camExposureReadout" class="cam-meter-readout">
+                <span class="cam-meter-tag">EXP</span>
+                <span id="camExposureVal" class="cam-meter-val">—</span>
+              </div>
+              <div
+                id="camExposureTrack"
+                class="cam-meter-track"
+                role="slider"
+                tabindex="0"
+                aria-label="Exposure time"
+                aria-orientation="vertical"
+              >
+                <div class="cam-meter-rail" aria-hidden="true"></div>
+                <div class="cam-meter-ticks" aria-hidden="true"></div>
+                <div class="cam-meter-inner" aria-hidden="true">
+                  <div id="camExposureFill" class="cam-meter-fill"></div>
+                  <div id="camExposureBaseline" class="cam-meter-baseline" hidden></div>
+                  <div id="camExposureThumb" class="cam-meter-thumb"></div>
+                </div>
+              </div>
+            </div>
+            <div id="camSharpness" class="cam-card" title="Sharpness (Laplacian variance) · Click to reset peak">
+              <div class="cam-card-row">
+                <span class="cam-label">SHP</span>
+                <span id="camSharpnessVal" class="cam-val">—</span>
+                <span id="camSharpnessPeak" class="cam-sub">PK —</span>
+              </div>
+              <div class="cam-sharp-bar" aria-hidden="true">
+                <div id="camSharpnessFill"></div>
+              </div>
+            </div>
+            <div id="camHistogram" class="cam-card" title="Reticle luminance histogram">
+              <canvas id="camHistogramCanvas" width="256" height="56"></canvas>
+              <div class="cam-card-row">
+                <span class="cam-label">LUM <span id="camHistMean" class="cam-val">—</span></span>
+                <span>
+                  <span id="camHistClipLow" class="cam-clip low" hidden>BLK</span>
+                  <span id="camHistClipHigh" class="cam-clip high" hidden>CLIP</span>
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="sidebar">

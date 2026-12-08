@@ -14,6 +14,7 @@ import { FrameGrabber, type GrabResult, listCameras, loadTracker, openCamera } f
 import { HAND_LANDMARK, type HandDetection, type Handedness, type HandFrameResult, HandTracker } from "../cv/hand.ts";
 import defaultIntrinsics from "../cv/intrinsics.json";
 import { type CameraIntrinsics, type Marker, type MarkerTracker, type ResolvedCamera, resolveCamera } from "../cv/tracker.ts";
+import { ManualCameraHud } from "./camera-control.ts";
 import {
   type CapturedCardContent,
   captureInkInBBox,
@@ -171,6 +172,8 @@ const elevenLabsKeyIn = $<HTMLInputElement>("elevenLabsKey");
 const falKeyIn = $<HTMLInputElement>("falKey");
 const saveApiKeysBtn = $<HTMLButtonElement>("saveApiKeys");
 const apiKeyStatusEl = $("apiKeyStatus");
+const toggleCameraAdjustBtn = $<HTMLButtonElement>("toggleCameraAdjust");
+const cameraHudEl = $("cameraHud");
 const resetPlaneBtn = $<HTMLButtonElement>("resetPlane");
 const toggleBtn = $<HTMLButtonElement>("toggle");
 const clearPrintsBtn = $<HTMLButtonElement>("clearPrints");
@@ -203,6 +206,14 @@ let grabber: FrameGrabber | undefined;
 let stream: MediaStream | undefined;
 let running = false;
 let lastDeskView: DeskPlaneView | undefined;
+let lastResolvedCam: ResolvedCamera | undefined;
+
+const cameraHud = new ManualCameraHud({
+  hudEl: cameraHudEl,
+  toggleBtn: toggleCameraAdjustBtn,
+  video,
+  getViewState: () => ({ view: lastDeskView, cam: lastResolvedCam }),
+});
 
 const hover = new ButtonHoverController({ dwellMs: 1000, graceMs: 180 });
 const inkTracker = new InkColorTracker(0.25);
@@ -912,11 +923,13 @@ async function start(): Promise<void> {
     const [w, h] = resSel.value.split("x").map(Number);
     stream = await openCamera(cameraSel.value || undefined, w, h);
     await refreshCameras();
-    const active = stream.getVideoTracks()[0]?.getSettings().deviceId;
+    const track = stream.getVideoTracks()[0];
+    const active = track?.getSettings().deviceId;
     if (active) cameraSel.value = active;
 
     video.srcObject = stream;
     await video.play();
+    cameraHud.attachTrack(track);
 
     // Pre-warm microphone inside the Start click user gesture so recording at t=1000ms has zero startup lag.
     void micCapturer.warmup().catch(() => {});
@@ -951,6 +964,7 @@ async function start(): Promise<void> {
 
 function stop(): void {
   running = false;
+  cameraHud.detachTrack();
   stream?.getTracks().forEach((t) => t.stop());
   stream = undefined;
   video.srcObject = null;
@@ -984,6 +998,7 @@ for (const el of [cameraSel, resSel]) {
 
 navigator.mediaDevices?.addEventListener("devicechange", () => void refreshCameras());
 window.addEventListener("beforeunload", () => {
+  cameraHud.dispose();
   cancelVoiceRenderSession();
   micCapturer.dispose();
   handTracker?.close();
@@ -1079,6 +1094,7 @@ async function loop(): Promise<void> {
       if (grab) {
         const now = performance.now();
         const cam = resolveCamera(cameraIntrinsics, grab.width, grab.height);
+        lastResolvedCam = cam;
         // Exact finger-tracking pipeline:
         //   raw video -> lens intrinsics correction -> MediaPipe -> 1€ filter -> perspective projection
         const undistortedFrame = videoUndistorter.render(video, grab.width, grab.height, cam);

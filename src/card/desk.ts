@@ -199,6 +199,35 @@ export function deskMmToScreen(view: DeskPlaneView, xMm: number, yMm: number): [
   return [view.canvasW * 0.5 + xMm * view.pxPerMm, view.canvasH * 0.5 + yMm * view.pxPerMm];
 }
 
+/**
+ * Inverse of the WebGL2 top-down shader: map a top-down canvas pixel (sx, sy)
+ * back to the corresponding raw (distorted) camera video pixel (u, v).
+ */
+export function screenToRawVideo(
+  view: DeskPlaneView,
+  cam: ResolvedCamera,
+  sx: number,
+  sy: number,
+): [number, number] | null {
+  const deskX = (sx - view.canvasW * 0.5) / view.pxPerMm;
+  const deskY = (sy - view.canvasH * 0.5) / view.pxPerMm;
+  const H = view.H_deskToCam;
+  const pz = H[6] * deskX + H[7] * deskY + H[8];
+  if (!Number.isFinite(pz) || pz <= 1e-6) return null;
+  const idealX = (H[0] * deskX + H[1] * deskY + H[2]) / pz;
+  const idealY = (H[3] * deskX + H[4] * deskY + H[5]) / pz;
+  const nx = (idealX - cam.cx) / cam.fx;
+  const ny = (idealY - cam.cy) / cam.fy;
+  const r2 = nx * nx + ny * ny;
+  const rad = 1 + r2 * (cam.k1 + cam.k2 * r2);
+  const dx = nx * rad + 2 * cam.p1 * nx * ny + cam.p2 * (r2 + 2 * nx * nx);
+  const dy = ny * rad + cam.p1 * (r2 + 2 * ny * ny) + 2 * cam.p2 * nx * ny;
+  const u = cam.cx + cam.fx * dx;
+  const v = cam.cy + cam.fy * dy;
+  if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
+  return [u, v];
+}
+
 /* ---- WebGL2 Top-Down Perspective-Corrected Video Renderer ---- */
 
 const VS = `#version 300 es
