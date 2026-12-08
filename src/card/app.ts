@@ -12,8 +12,13 @@
 
 import { FrameGrabber, type GrabResult, listCameras, loadTracker, openCamera } from "../cv/browser.ts";
 import { HAND_LANDMARK, type HandDetection, type Handedness, type HandFrameResult, HandTracker } from "../cv/hand.ts";
-import defaultIntrinsics from "../cv/intrinsics.json";
 import { type CameraIntrinsics, type Marker, type MarkerTracker, type ResolvedCamera, resolveCamera } from "../cv/tracker.ts";
+import {
+  type CameraIdentity,
+  loadCameraCalibration,
+  type StoredCameraCalibration,
+} from "./calibrate.ts";
+import { CalibrationController } from "./calibrate-ui.ts";
 import { ManualCameraHud } from "./camera-control.ts";
 import {
   type CapturedCardContent,
@@ -180,6 +185,7 @@ const clearPrintsBtn = $<HTMLButtonElement>("clearPrints");
 const clearLogBtn = $<HTMLButtonElement>("clearLog");
 const errorEl = $("error");
 const statsEl = $("stats");
+const stageTitleEl = $("stageTitle");
 const planeStatusEl = $("planeStatus");
 const printsEl = $("prints");
 const cardsEl = $("cards");
@@ -390,7 +396,7 @@ function pointerToOverlayCanvas(e: PointerEvent): [number, number] {
 }
 
 stageStackEl.addEventListener("pointerdown", (e) => {
-  if (traceSession || cameraHud.isOpen || !e.isPrimary || e.button !== 0) return;
+  if (traceSession || cameraHud.isOpen || calibrationCtrl.isActive || !e.isPrimary || e.button !== 0) return;
   const [sx, sy] = pointerToOverlayCanvas(e);
   if (vinylPlayer.hitTest(sx, sy)) {
     e.preventDefault();
@@ -399,7 +405,7 @@ stageStackEl.addEventListener("pointerdown", (e) => {
 });
 
 stageStackEl.addEventListener("pointermove", (e) => {
-  if (traceSession || cameraHud.isOpen) {
+  if (traceSession || cameraHud.isOpen || calibrationCtrl.isActive) {
     stageStackEl.style.cursor = "";
     return;
   }
@@ -850,18 +856,75 @@ resetPlaneBtn.addEventListener("click", () => {
   planeStatusEl.textContent = "plane reset — waiting for card pose...";
 });
 
-const cameraIntrinsics: CameraIntrinsics = {
-  width: defaultIntrinsics.width,
-  height: defaultIntrinsics.height,
-  fx: defaultIntrinsics.fx,
-  fy: defaultIntrinsics.fy,
-  cx: defaultIntrinsics.cx,
-  cy: defaultIntrinsics.cy,
-  k1: defaultIntrinsics.k1,
-  k2: defaultIntrinsics.k2,
-  p1: defaultIntrinsics.p1,
-  p2: defaultIntrinsics.p2,
-};
+const DEFAULT_STAGE_TITLE = "Top-Down Desk View (180° · Perspective Corrected)";
+
+let activeSavedCalibration: StoredCameraCalibration | null = null;
+let activeCameraIntrinsics: CameraIntrinsics | undefined;
+let wasCalibrating = false;
+
+function getSelectedResolution(): [number, number] {
+  const [w, h] = resSel.value.split("x").map(Number);
+  return [w || 1280, h || 720];
+}
+
+function getActiveCameraIdentity(): CameraIdentity {
+  const track = stream?.getVideoTracks()[0];
+  const settings = track?.getSettings();
+  const [selW, selH] = getSelectedResolution();
+  const selectedOpt = cameraSel.selectedOptions[0];
+  const deviceId = settings?.deviceId || cameraSel.value || "";
+  const label = track?.label || selectedOpt?.textContent || "";
+  return {
+    deviceId,
+    label,
+    width: video.videoWidth || settings?.width || selW,
+    height: video.videoHeight || settings?.height || selH,
+  };
+}
+
+const calibrationCtrl = new CalibrationController({
+  ensureRunning: async () => {
+    if (!running) await start();
+    return running;
+  },
+  onCalibrationStateChange: (active, _bootstrapCamera) => {
+    const modeChanged = active !== wasCalibrating;
+    wasCalibrating = active;
+    if (active) {
+      if (cameraHud.isOpen) cameraHud.setOpen(false);
+      if (traceSession) exitTraceMode("reject", performance.now());
+      stageTitleEl.textContent = "Raw Camera View (Mirrored) · Card Calibration";
+      planeStatusEl.textContent = "calibrating active webcam...";
+    } else {
+      stageTitleEl.textContent = DEFAULT_STAGE_TITLE;
+      if (modeChanged) {
+        deskPlane.reset();
+        planeStatusEl.textContent = "waiting for card pose...";
+      }
+    }
+    applyOptions();
+    if (modeChanged) tracker?.reset();
+  },
+  onIntrinsicsApplied: (stored) => {
+    activeSavedCalibration = stored;
+    activeCameraIntrinsics = stored?.intrinsics;
+    deskPlane.reset();
+    applyOptions();
+  },
+  getCameraIdentity: () => getActiveCameraIdentity(),
+});
+
+toggleCameraAdjustBtn.addEventListener("click", () => {
+  if (calibrationCtrl.isActive) calibrationCtrl.exit(false);
+});
+
+function loadIntrinsicsForActiveCamera(): void {
+  const saved = loadCameraCalibration(getActiveCameraIdentity());
+  activeSavedCalibration = saved;
+  activeCameraIntrinsics = saved?.intrinsics;
+  calibrationCtrl.setSavedStatus(saved);
+  applyOptions();
+}
 
 const MAX_LOG_ITEMS = 40;
 let eventCount = 0;
@@ -912,12 +975,15 @@ async function refreshCameras(): Promise<void> {
     }),
   );
   if (cams.some((c) => c.deviceId === prev)) cameraSel.value = prev;
+  if (!calibrationCtrl.isActive) loadIntrinsicsForActiveCamera();
 }
 
 function applyOptions(): void {
   const cellMm = +cellSel.value;
+  const calibrating = calibrationCtrl.isActive;
   tracker?.setOptions({
-    camera: cameraIntrinsics,
+    camera: calibrating ? calibrationCtrl.currentBootstrapCamera : activeCameraIntrinsics,
+    debug: calibrating,
     cellMm,
     idCount: Math.max(4, Math.min(4096, +idsIn.value || 128)),
     minKnownBits: 14,
@@ -951,6 +1017,8 @@ async function start(): Promise<void> {
     video.srcObject = stream;
     await video.play();
     cameraHud.attachTrack(track);
+    loadIntrinsicsForActiveCamera();
+    deskPlane.reset();
 
     // Pre-warm microphone & vinyl YouTube player inside the Start click user gesture.
     void micCapturer.warmup().catch(() => {});
@@ -986,6 +1054,7 @@ async function start(): Promise<void> {
 
 function stop(): void {
   running = false;
+  calibrationCtrl.abort();
   cameraHud.detachTrack();
   vinylPlayer.pause();
   stream?.getTracks().forEach((t) => t.stop());
@@ -1013,7 +1082,10 @@ toggleBtn.addEventListener("click", () => {
 
 for (const el of [cameraSel, resSel]) {
   el.addEventListener("change", () => {
-    if (!running) return;
+    if (!running) {
+      loadIntrinsicsForActiveCamera();
+      return;
+    }
     stop();
     void start();
   });
@@ -1117,7 +1189,45 @@ async function loop(): Promise<void> {
       const grab = await grabber.grab();
       if (grab) {
         const now = performance.now();
-        const cam = resolveCamera(cameraIntrinsics, grab.width, grab.height);
+        if (calibrationCtrl.isActive) {
+          if (bgCanvas.width !== grab.width || bgCanvas.height !== grab.height) {
+            bgCanvas.width = grab.width;
+            bgCanvas.height = grab.height;
+          }
+          const calibCam = resolveCamera(calibrationCtrl.currentBootstrapCamera, grab.width, grab.height);
+          lastResolvedCam = calibCam;
+          const rawSaddles = tracker!.debugSaddles();
+          calibrationCtrl.processAndRender(
+            video,
+            overlayCanvas,
+            ctx,
+            grab.markers,
+            rawSaddles,
+            calibCam,
+            grab.width,
+            grab.height,
+            now,
+          );
+          win.frames++;
+          win.markerMs += grab.processMs;
+          const dt = now - win.since;
+          if (dt >= 500) {
+            win.fps = (win.frames * 1000) / dt;
+            win.markerAvg = win.markerMs / win.frames;
+            win.frames = 0;
+            win.markerMs = 0;
+            win.handMs = 0;
+            win.inkMs = 0;
+            win.since = now;
+          }
+          if (now - lastStats >= 100) {
+            lastStats = now;
+            statsEl.textContent =
+              `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
+              `marker ${win.markerAvg.toFixed(1)} ms | saddles ${rawSaddles.length >>> 1} | CALIBRATION MODE`;
+          }
+        } else {
+        const cam = resolveCamera(activeCameraIntrinsics, grab.width, grab.height);
         lastResolvedCam = cam;
         // Exact finger-tracking pipeline:
         //   raw video -> lens intrinsics correction -> MediaPipe -> 1€ filter -> perspective projection
@@ -2114,10 +2224,14 @@ async function loop(): Promise<void> {
                     : view.locked
                       ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
                       : "waiting for card pose (180° flat fallback)...";
+          const calibTag = activeSavedCalibration
+            ? `calib ${activeSavedCalibration.rmsError.toFixed(2)}px (${activeSavedCalibration.hfovDeg.toFixed(0)}°)`
+            : "uncalibrated (pinhole)";
           statsEl.textContent =
             `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
             `marker ${win.markerAvg.toFixed(1)} ms | hand ${win.handAvg.toFixed(1)} ms (${handTracker.delegate}) | ` +
-            `ink ${win.inkAvg.toFixed(1)} ms | cards ${grab.markers.length} | prints ${printedInstances.length} | hands ${handRes.hands.length}`;
+            `ink ${win.inkAvg.toFixed(1)} ms | cards ${grab.markers.length} | prints ${printedInstances.length} | hands ${handRes.hands.length} | ${calibTag}`;
+        }
         }
         }
       }
