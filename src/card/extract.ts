@@ -31,7 +31,7 @@ export type InkExtractOptions = {
   minSwatchStrength?: number;
   /** Physical width of one fiducial grid cell in mm (default 3.76 mm for 4-up card). */
   cellMm?: number;
-  /** Additional inset from the left, top, and right borders of CARD_CANVAS, in mm (default 0 mm; flush L/R to quiet zones and 4 mm top gap are already baked into CARD_CANVAS). */
+  /** Additional inset from the left, top, and right borders of CARD_CANVAS, in mm (default 0 mm; flush L/R to quiet zones and 2 mm top gap are already baked into CARD_CANVAS). */
   edgeIgnoreMm?: number;
   /** Additional bottom inset of CARD_CANVAS, in mm (default 0 mm; 6 mm bottom gap is already baked into CARD_CANVAS). */
   bottomIgnoreMm?: number;
@@ -53,7 +53,7 @@ export type InkExtractResult = {
 };
 
 const DEFAULT_W = 176;
-const DEFAULT_H = 184;
+const DEFAULT_H = 190;
 const CTRL_COLS = 14;
 const CTRL_ROWS = 16;
 
@@ -555,7 +555,7 @@ export class CardInkExtractor {
     // 5. Illumination-invariant absorption matched filter (prioritizes continuous thin-stroke preservation
     //    under 4:2:0 chroma subsampling while still rejecting opposite-hue occluders).
     //    Optionally ignores `edgeIgnoreMm` (default 0 mm) from the left/top/right borders and
-    //    `bottomIgnoreMm` (default 0 mm) from the bottom border (4 mm top / 6 mm bottom gaps are in CARD_CANVAS).
+    //    `bottomIgnoreMm` (default 0 mm) from the bottom border (2 mm top / 6 mm bottom gaps are in CARD_CANVAS).
     const alphaBuf = this.alphaBuf;
     const sMin = this.minStrength;
     const sSpan = Math.max(0.05, this.fullStrength - sMin);

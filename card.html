@@ -952,6 +952,7 @@
       <label>Dwell (ms) <input id="dwell" type="number" min="100" max="5000" step="100" value="1000" /></label>
       <label><input id="showInk" type="checkbox" checked /> Ink overlay</label>
       <label><input id="showHands" type="checkbox" checked /> Index tip</label>
+      <label><input id="soundFx" type="checkbox" checked /> Sound</label>
       <span class="api-key-group">
         <label for="geminiKey">Gemini</label>
         <input
@@ -1007,6 +1008,7 @@
       <button id="toggleCameraAdjust" type="button" aria-pressed="false" title="Toggle manual focus &amp; exposure reticle HUD">Camera</button>
       <button id="toggleCalibrate" type="button" aria-pressed="false" title="Calibrate this webcam's intrinsics using a printed card">Calibrate</button>
       <button id="resetPlane" type="button">Reset plane</button>
+      <button id="openCardPrinter" type="button" title="Open 4-up card printer" onclick="window.open('./docs/08-card-exp.html', '_blank', 'noopener')">Print</button>
       <button id="toggle">Start</button>
       <span id="error"></span>
     </div>
@@ -1097,9 +1099,10 @@
               <div class="calib-title-group">
                 <span class="calib-kicker">CALIBRATE</span>
                 <span id="calibCamName">Webcam</span>
-                <span id="calibCount">0 / 12</span>
+                <span id="calibCount">0 / 12+</span>
               </div>
               <div class="calib-actions">
+                <button id="calibCapture" class="calib-btn" type="button" disabled title="Capture current card view immediately (Space)">Capture Shot</button>
                 <button id="calibUndo" class="calib-btn" type="button" disabled>Undo</button>
                 <button id="calibSolve" class="calib-btn primary" type="button" disabled>Solve &amp; Save</button>
                 <button id="calibClearSaved" class="calib-btn danger" type="button" disabled title="Delete saved calibration for this webcam">Clear Saved</button>
@@ -1115,13 +1118,14 @@
               <p id="calibResultNote"></p>
               <div class="calib-result-actions">
                 <button id="calibDiscardBtn" class="calib-btn danger" type="button">Discard &amp; Revert</button>
+                <button id="calibMoreBtn" class="calib-btn" type="button">Add More Shots</button>
                 <button id="calibRetryBtn" class="calib-btn" type="button">Recalibrate</button>
                 <button id="calibDoneBtn" class="calib-btn primary" type="button">Done</button>
               </div>
             </div>
             <div class="calib-guidebar">
               <div class="calib-step-col">
-                <span id="calibStepLabel">STEP 1/12 · CENTER · FLAT</span>
+                <span id="calibStepLabel">STEP 1/12 (SUGGESTED) · CENTER · FLAT</span>
                 <span id="calibInstruction">Hold the card flat near the center until all dots turn green</span>
                 <span id="calibStatusHint">Place a card in view</span>
               </div>

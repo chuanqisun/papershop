@@ -421,6 +421,11 @@
     </div>
 
     <div class="controls">
+      <div class="seg" role="group" aria-label="Cards per page">
+        <button type="button" id="btn-per-4" aria-pressed="true" title="Print 4 cards (2×2 centered) per US Letter sheet">4 / Page</button>
+        <button type="button" id="btn-per-1" aria-pressed="false" title="Print 1 card centered on a US Letter sheet">1 / Page</button>
+      </div>
+
       <div class="ctrl-group">
         <label for="content-mode">Canvas</label>
         <select id="content-mode">
@@ -443,14 +448,14 @@
         <label title="Switch to the special Global Menu Card with 5 bracketed programmable buttons (A–E)"><input id="opt-programmable" type="checkbox"> Programmable</label>
       </div>
 
-      <button type="button" class="btn-print" id="btn-print" title="Print exact 1:1 US Letter sheet with 4 centered cards">
+      <button type="button" class="btn-print" id="btn-print" title="Print exact 1:1 US Letter sheet">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M4 1h8v4H4V1Z" stroke="currentColor" stroke-width="1.6"/>
           <path d="M2 5h12v6h-2V9H4v2H2V5Z" fill="currentColor"/>
           <path d="M4 10h8v5H4v-5Z" stroke="currentColor" stroke-width="1.6" fill="#000"/>
           <path d="M6 12h4M6 13.7h2.8" stroke="#fff" stroke-width="1.1"/>
         </svg>
-        Print 4-Up
+        <span id="btn-print-label">Print 4-Up</span>
       </button>
     </div>
   </div>
@@ -469,10 +474,10 @@
   </div>
 
   <section class="studio" aria-label="4-Up US Letter GRID card preview">
-    <!-- Left: Full Printable US Letter Sheet (4 centered cards) -->
+    <!-- Left: Full Printable US Letter Sheet -->
     <article class="pane">
       <div class="pane-head">
-        <h2>US Letter Sheet · 4-Up Centered</h2>
+        <h2 id="sheet-pane-title">US Letter Sheet · 4-Up Centered</h2>
         <span class="pane-tag" id="sheet-ids-label">215.9 × 279.4 mm · IDs 1–4</span>
       </div>
       <div class="stage">
@@ -492,16 +497,16 @@
       <div class="specs-body">
         <table class="metric-table">
           <tr><td>Sheet format</td><td>US Letter (8.50 × 11.00 in)</td></tr>
-          <tr><td>Layout</td><td>4-up (2×2 centered)</td></tr>
+          <tr><td>Layout</td><td id="spec-layout">4-up (2×2 centered)</td></tr>
           <tr><td>Card trim (exact 27×35c)</td><td>101.6 × 131.7 mm (4.00″ × 5.19″)</td></tr>
           <tr><td>Extra card outer margin</td><td>0.00 mm (cut at quiet zone)</td></tr>
-          <tr><td>Packed block</td><td>203.2 × 263.4 mm (88.7% area)</td></tr>
-          <tr><td>Sheet margins (centered)</td><td>6.35 mm L/R · 8.00 mm T/B</td></tr>
+          <tr><td>Packed block</td><td id="spec-block">203.2 × 263.4 mm (88.7% area)</td></tr>
+          <tr><td>Sheet margins (centered)</td><td id="spec-margins">6.35 mm L/R · 8.00 mm T/B</td></tr>
           <tr><td>Fiducial grid / cell</td><td>24 × 32 · 3.76 mm/cell</td></tr>
           <tr><td>Outer &amp; inner quiet zone</td><td>5.64 mm (1.5c)</td></tr>
           <tr><td>Safe UI frame</td><td>64.0 × 94.1 mm (17 × 25c)</td></tr>
           <tr><td>Ink swatch (top-left)</td><td>Ø 5.9 mm circle (tangent to quiet zone)</td></tr>
-          <tr><td>Drawable area (unbordered)</td><td>64.0 × 66.9 mm (flush L/R · 4 mm T · 6 mm B)</td></tr>
+          <tr><td>Drawable area (unbordered)</td><td>64.0 × 68.9 mm (flush L/R · 2 mm T · 6 mm B)</td></tr>
           <tr><td>Bottom tray buttons (5×)</td><td>14.1 × 14.1 mm (3.75 × 3.75c · 0 gap · quiet-zone bleed)</td></tr>
         </table>
         <p class="packing-note">
@@ -658,17 +663,24 @@
   const SAFE_X2 = SAFE_X + SAFE_W;    // 20.5
   const SAFE_Y2 = SAFE_Y + SAFE_H;    // 28.5
 
-  // Centered 2x2 block on US Letter
+  // Centered 2x2 block on US Letter (4 per page)
   const PACK_W = 2 * CARD_W;             // 203.20 mm
   const PACK_H = 2 * CARD_H;             // 263.41 mm
   const PACK_OX = (PAGE_W - PACK_W) / 2; // 6.35 mm (0.250 in)
   const PACK_OY = (PAGE_H - PACK_H) / 2; // 7.996 mm (0.315 in)
 
-  const SHEET_SLOTS = [
+  const SHEET_SLOTS_4 = [
     { x: PACK_OX, y: PACK_OY, w: CARD_W, h: CARD_H },
     { x: PACK_OX + CARD_W, y: PACK_OY, w: CARD_W, h: CARD_H },
     { x: PACK_OX, y: PACK_OY + CARD_H, w: CARD_W, h: CARD_H },
     { x: PACK_OX + CARD_W, y: PACK_OY + CARD_H, w: CARD_W, h: CARD_H },
+  ];
+
+  // Centered single card on US Letter (1 per page, identical physical card size)
+  const SINGLE_OX = (PAGE_W - CARD_W) / 2; // 57.15 mm
+  const SINGLE_OY = (PAGE_H - CARD_H) / 2; // 73.85 mm
+  const SHEET_SLOTS_1 = [
+    { x: SINGLE_OX, y: SINGLE_OY, w: CARD_W, h: CARD_H },
   ];
 
   const FONT_MONO = "'JetBrains Mono','IBM Plex Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace";
@@ -825,15 +837,15 @@
   const SWATCH_CY = SAFE_Y + SWATCH_R + BTN_SW / 2;   // 4.34c (outer stroke tangent to SAFE_Y)
   const TOP_BAR_BOT = SAFE_Y + 2 * SWATCH_R + BTN_SW; // 5.18c
 
-  // True drawable area bounds: flush with L/R quiet zones, 4 mm gap to top circle, 6 mm gap to top of buttons
-  const GAP_TOP = 4.0 / CELL;                         // 1.0630c (4.0 mm)
+  // True drawable area bounds: flush with L/R quiet zones, 2 mm gap to top circle, 6 mm gap to top of buttons
+  const GAP_TOP = 2.0 / CELL;                         // 0.5315c (2.0 mm)
   const GAP_BOT = 6.0 / CELL;                         // 1.5945c (6.0 mm)
   const DRAW_X = SAFE_X;                              // 3.5000c (flush with left quiet zone)
-  const DRAW_Y = TOP_BAR_BOT + GAP_TOP;               // 6.2430c
+  const DRAW_Y = TOP_BAR_BOT + GAP_TOP;               // 5.7115c
   const DRAW_X2 = SAFE_X2;                            // 20.5000c (flush with right quiet zone)
   const DRAW_Y2 = BOT_TRAY_TOP - GAP_BOT;             // 24.0305c
   const DRAW_W = DRAW_X2 - DRAW_X;                    // 17.0000c (63.97 mm)
-  const DRAW_H = DRAW_Y2 - DRAW_Y;                    // 17.7875c (66.93 mm)
+  const DRAW_H = DRAW_Y2 - DRAW_Y;                    // 18.3190c (68.93 mm)
 
   function wrapTrayButton(action, id, x, y, w, h, innerSvg, label) {
     return `
@@ -918,13 +930,13 @@
         <!-- 5 gapless 3.75 x 3.75c button hit zones (L/B/R padding bleeds into quiet zone) -->
         ${btnGuides}
 
-        <!-- True drawable area (flush L/R to quiet zones, 4 mm gap to top circle, 6 mm gap to top of buttons) -->
+        <!-- True drawable area (flush L/R to quiet zones, 2 mm gap to top circle, 6 mm gap to top of buttons) -->
         <rect x="${DRAW_X}" y="${DRAW_Y}" width="${DRAW_W}" height="${DRAW_H}"
           fill="rgba(22, 163, 74, 0.10)" stroke="#16a34a" stroke-width="0.09" stroke-dasharray="0.34 0.22"/>
         <text x="12.0" y="${DRAW_Y + 0.72}" text-anchor="middle" fill="#15803d"
           font-family="${FONT_MONO}" font-size="0.48" font-weight="700">DRAWABLE AREA · ${drawWmm} × ${drawHmm} mm (FLUSH L/R)</text>
-        <text x="12.0" y="${(TOP_BAR_BOT + DRAW_Y) / 2 + 0.16}" text-anchor="middle" fill="#15803d"
-          font-family="${FONT_MONO}" font-size="0.44" font-weight="600">4.0 mm TOP GAP</text>
+        <text x="12.0" y="${(TOP_BAR_BOT + DRAW_Y) / 2 + 0.15}" text-anchor="middle" fill="#15803d"
+          font-family="${FONT_MONO}" font-size="0.40" font-weight="600">2.0 mm TOP GAP</text>
         <text x="12.0" y="${(DRAW_Y2 + BOT_TRAY_TOP) / 2 + 0.16}" text-anchor="middle" fill="#15803d"
           font-family="${FONT_MONO}" font-size="0.44" font-weight="600">6.0 mm BOTTOM GAP</text>
 
@@ -965,16 +977,16 @@
           <text x="0" y="0.85" text-anchor="middle" fill="#15803d">131.7 mm (5.19″)</text>
         </g>
 
-        <!-- 4 mm top gap indicator -->
+        <!-- 2 mm top gap indicator -->
         <rect x="${dx0}" y="${topBarBotMm}" width="${dw}" height="${dy0 - topBarBotMm}"
           fill="rgba(124, 58, 237, 0.08)" stroke="#7c3aed" stroke-width="0.20" stroke-dasharray="1.0 0.8"/>
-        <text x="${dx0 + dw / 2}" y="${(topBarBotMm + dy0) / 2 + 0.65}" text-anchor="middle" fill="#6d28d9" font-size="1.85">4.0 mm TOP GAP</text>
+        <text x="${dx0 + dw / 2}" y="${(topBarBotMm + dy0) / 2 + 0.55}" text-anchor="middle" fill="#6d28d9" font-size="1.65">2.0 mm TOP GAP</text>
 
         <!-- Drawable area callout -->
         <rect x="${dx0 + dw / 2 - 26}" y="${dy0 + dh / 2 - 4.0}" width="52" height="8.0"
           fill="rgba(255,255,255,0.94)" stroke="#15803d" stroke-width="0.22"/>
         <text x="${dx0 + dw / 2}" y="${dy0 + dh / 2 - 0.6}" text-anchor="middle" fill="#15803d">DRAW ${dw.toFixed(1)} × ${dh.toFixed(1)} mm</text>
-        <text x="${dx0 + dw / 2}" y="${dy0 + dh / 2 + 2.6}" text-anchor="middle" fill="#6d28d9" font-size="1.85">FLUSH L/R · 4mm T · 6mm B</text>
+        <text x="${dx0 + dw / 2}" y="${dy0 + dh / 2 + 2.6}" text-anchor="middle" fill="#6d28d9" font-size="1.85">FLUSH L/R · 2mm T · 6mm B</text>
 
         <!-- 6 mm bottom gap indicator -->
         <rect x="${dx0}" y="${dy0 + dh}" width="${dw}" height="${botYmm - (dy0 + dh)}"
@@ -989,18 +1001,27 @@
     `;
   }
 
-  function sheetDimensionOverlay() {
-    const xL = PACK_OX;
-    const yT = PACK_OY;
+  function sheetDimensionOverlay(perPage) {
+    const isSingle = perPage === 1;
+    const xL = isSingle ? SINGLE_OX : PACK_OX;
+    const yT = isSingle ? SINGLE_OY : PACK_OY;
+    const bw = isSingle ? CARD_W : PACK_W;
+    const bh = isSingle ? CARD_H : PACK_H;
+    const topLabel = isSingle
+      ? `1-UP CENTERED ${CARD_W.toFixed(1)} × ${CARD_H.toFixed(1)} mm`
+      : "4-UP PACKED 203.2 × 263.4 mm · CENTERED";
+    const botLabel = isSingle
+      ? `SHEET MARGINS: ${SINGLE_OX.toFixed(1)} mm L/R · ${SINGLE_OY.toFixed(1)} mm T/B · CUTS FLUSH TO QUIET ZONE`
+      : "SHEET MARGINS: 6.35 mm L/R · 8.00 mm T/B · CUTS FLUSH TO QUIET ZONE";
 
     return `
       <g class="screen-overlay" pointer-events="none" font-family="${FONT_MONO}" font-size="2.9" font-weight="700">
-        <rect x="${xL}" y="${yT}" width="${PACK_W}" height="${PACK_H}"
+        <rect x="${xL}" y="${yT}" width="${bw}" height="${bh}"
           fill="none" stroke="#16a34a" stroke-width="0.35" stroke-dasharray="2.2 1.6"/>
         <rect x="${PAGE_W / 2 - 42}" y="1.6" width="84" height="4.6" fill="#fff" stroke="#15803d" stroke-width="0.22"/>
-        <text x="${PAGE_W / 2}" y="4.9" text-anchor="middle" fill="#15803d">4-UP PACKED 203.2 × 263.4 mm · CENTERED</text>
+        <text x="${PAGE_W / 2}" y="4.9" text-anchor="middle" fill="#15803d">${topLabel}</text>
         <text x="${PAGE_W / 2}" y="${PAGE_H - 2.1}" text-anchor="middle" fill="#15803d" font-size="2.6">
-          SHEET MARGINS: 6.35 mm L/R · 8.00 mm T/B · CUTS FLUSH TO QUIET ZONE
+          ${botLabel}
         </text>
       </g>
     `;
@@ -1030,15 +1051,33 @@
   }
 
   /**
-   * Precision crop marks immediately outside the 2x2 outer quiet-zone boundary
-   * + center cross where all 4 cards meet.
+   * Precision crop marks immediately outside the card outer quiet-zone boundary
+   * (+ center cross for 4-up where all 4 cards meet).
    */
-  function cropMarksSvg() {
+  function cropMarksSvg(perPage) {
     const sw = 0.16; // ~0.45 pt
     const gap = 1.0;
     const lenV = 4.2;
     const lenH = 3.6;
     const c = 2.2;
+
+    if (perPage === 1) {
+      const xL = SINGLE_OX;
+      const xR = SINGLE_OX + CARD_W;
+      const yT = SINGLE_OY;
+      const yB = SINGLE_OY + CARD_H;
+      const d = [
+        `M${xL} ${yT - gap}V${yT - gap - lenV}`,
+        `M${xR} ${yT - gap}V${yT - gap - lenV}`,
+        `M${xL} ${yB + gap}V${yB + gap + lenV}`,
+        `M${xR} ${yB + gap}V${yB + gap + lenV}`,
+        `M${xL - gap} ${yT}H${xL - gap - lenH}`,
+        `M${xL - gap} ${yB}H${xL - gap - lenH}`,
+        `M${xR + gap} ${yT}H${xR + gap + lenH}`,
+        `M${xR + gap} ${yB}H${xR + gap + lenH}`,
+      ];
+      return `<path d="${d.join("")}" stroke="#000" stroke-width="${sw}" fill="none"/>`;
+    }
 
     const xL = PACK_OX;          // 6.35
     const xM = PACK_OX + CARD_W; // 107.95
@@ -1072,32 +1111,46 @@
   }
 
   /**
-   * Dashed trim/cut lines along all 3 vertical and 3 horizontal card edges (single path so shared
-   * interior seams never double-stroke).
+   * Dashed trim/cut lines along every card edge (single path so shared interior seams never double-stroke).
    */
-  function cutLinesSvg(printable) {
-    const xL = PACK_OX;
-    const xM = PACK_OX + CARD_W;
-    const xR = PACK_OX + PACK_W;
-    const yT = PACK_OY;
-    const yM = PACK_OY + CARD_H;
-    const yB = PACK_OY + PACK_H;
-    const d = [
-      `M${xL} ${yT}V${yB}`,
-      `M${xM} ${yT}V${yB}`,
-      `M${xR} ${yT}V${yB}`,
-      `M${xL} ${yT}H${xR}`,
-      `M${xL} ${yM}H${xR}`,
-      `M${xL} ${yB}H${xR}`,
-    ].join("");
+  function cutLinesSvg(printable, perPage) {
+    let d;
+    if (perPage === 1) {
+      const xL = SINGLE_OX;
+      const xR = SINGLE_OX + CARD_W;
+      const yT = SINGLE_OY;
+      const yB = SINGLE_OY + CARD_H;
+      d = [
+        `M${xL} ${yT}V${yB}`,
+        `M${xR} ${yT}V${yB}`,
+        `M${xL} ${yT}H${xR}`,
+        `M${xL} ${yB}H${xR}`,
+      ].join("");
+    } else {
+      const xL = PACK_OX;
+      const xM = PACK_OX + CARD_W;
+      const xR = PACK_OX + PACK_W;
+      const yT = PACK_OY;
+      const yM = PACK_OY + CARD_H;
+      const yB = PACK_OY + PACK_H;
+      d = [
+        `M${xL} ${yT}V${yB}`,
+        `M${xM} ${yT}V${yB}`,
+        `M${xR} ${yT}V${yB}`,
+        `M${xL} ${yT}H${xR}`,
+        `M${xL} ${yM}H${xR}`,
+        `M${xL} ${yB}H${xR}`,
+      ].join("");
+    }
     if (printable) {
       return `<path d="${d}" stroke="#555" stroke-width="0.22" stroke-dasharray="2.2 1.8" fill="none"/>`;
     }
     return `<path class="screen-overlay" d="${d}" stroke="rgba(0,0,0,0.20)" stroke-width="0.22" stroke-dasharray="1.8 1.5" fill="none"/>`;
   }
 
-  function renderLetterSheetSvg({ startId, contentMode, programmable, showGuides, showDims, showCuts, showCutLines, isPrint }) {
-    const cards = SHEET_SLOTS.map((slot, i) => {
+  function renderLetterSheetSvg({ startId, perPage, contentMode, programmable, showGuides, showDims, showCuts, showCutLines, isPrint }) {
+    const slots = perPage === 1 ? SHEET_SLOTS_1 : SHEET_SLOTS_4;
+    const cards = slots.map((slot, i) => {
       const id = Math.min(ID_MAX, startId + i);
       return `
         <g transform="translate(${slot.x} ${slot.y})">
@@ -1107,9 +1160,9 @@
     }).join("");
 
     const trimLines = showCutLines
-      ? cutLinesSvg(true)
+      ? cutLinesSvg(true, perPage)
       : !isPrint
-        ? cutLinesSvg(false)
+        ? cutLinesSvg(false, perPage)
         : "";
 
     return `
@@ -1117,8 +1170,8 @@
         <rect width="${PAGE_W}" height="${PAGE_H}" fill="#fff"/>
         ${cards}
         ${trimLines}
-        ${showCuts ? cropMarksSvg() : ""}
-        ${!isPrint && showDims ? sheetDimensionOverlay() : ""}
+        ${showCuts ? cropMarksSvg(perPage) : ""}
+        ${!isPrint && showDims ? sheetDimensionOverlay(perPage) : ""}
       </svg>
     `;
   }
@@ -1126,15 +1179,18 @@
   /* =========================================================================
    * 8. Application State & Rendering
    * ========================================================================= */
-  function clampStartId(raw) {
+  function clampStartId(raw, perPage = 4) {
     const n = parseInt(raw, 10);
-    return Number.isFinite(n) ? Math.max(ID_MIN, Math.min(ID_MAX - 3, n)) : 1;
+    const maxStart = perPage === 1 ? ID_MAX : ID_MAX - 3;
+    return Number.isFinite(n) ? Math.max(ID_MIN, Math.min(maxStart, n)) : 1;
   }
 
   const params = new URLSearchParams(location.search);
+  const initialPerPage = params.get("perpage") === "1" ? 1 : 4;
   const state = {
+    perPage: initialPerPage,
     contentMode: ["blank", "sketch", "notes"].includes(params.get("content")) ? params.get("content") : "blank",
-    startId: clampStartId(params.get("id") ?? "1"),
+    startId: clampStartId(params.get("id") ?? "1", initialPerPage),
     showGuides: params.get("guides") === "1",
     showDims: params.get("dims") === "1",
     showCuts: params.get("cuts") !== "0",
@@ -1146,8 +1202,15 @@
   const letterSheet = $("letter-sheet");
   const singleCard = $("single-card");
   const printOutput = $("print-output");
+  const sheetPaneTitle = $("sheet-pane-title");
   const sheetIdsLabel = $("sheet-ids-label");
   const cardDetailTitle = $("card-detail-title");
+  const btnPer4 = $("btn-per-4");
+  const btnPer1 = $("btn-per-1");
+  const btnPrintLabel = $("btn-print-label");
+  const specLayout = $("spec-layout");
+  const specBlock = $("spec-block");
+  const specMargins = $("spec-margins");
   const contentSelect = $("content-mode");
   const startIdInput = $("start-id");
   const optGuides = $("opt-guides");
@@ -1159,14 +1222,33 @@
   const eventText = $("event-text");
 
   function render() {
-    const endId = Math.min(ID_MAX, state.startId + 3);
+    const isSingle = state.perPage === 1;
+    state.startId = clampStartId(state.startId, state.perPage);
+    startIdInput.max = String(isSingle ? ID_MAX : ID_MAX - 3);
+    startIdInput.value = String(state.startId);
+
+    btnPer4.setAttribute("aria-pressed", String(!isSingle));
+    btnPer1.setAttribute("aria-pressed", String(isSingle));
+    btnPrintLabel.textContent = isSingle ? "Print 1-Up" : "Print 4-Up";
+    sheetPaneTitle.textContent = isSingle ? "US Letter Sheet · 1-Up Centered" : "US Letter Sheet · 4-Up Centered";
+    specLayout.textContent = isSingle ? "1-up (1 centered card)" : "4-up (2×2 centered)";
+    specBlock.textContent = isSingle
+      ? `${CARD_W.toFixed(1)} × ${CARD_H.toFixed(1)} mm (22.2% area)`
+      : "203.2 × 263.4 mm (88.7% area)";
+    specMargins.textContent = isSingle
+      ? `${SINGLE_OX.toFixed(2)} mm L/R · ${SINGLE_OY.toFixed(2)} mm T/B`
+      : "6.35 mm L/R · 8.00 mm T/B";
+
+    const endId = Math.min(ID_MAX, state.startId + (isSingle ? 0 : 3));
+    const idTag = isSingle ? `ID ${state.startId}` : `IDs ${state.startId}–${endId}`;
     sheetIdsLabel.textContent = state.programmable
-      ? `215.9 × 279.4 mm · GLOBAL MENU (A–E) · IDs ${state.startId}–${endId}`
-      : `215.9 × 279.4 mm · IDs ${state.startId}–${endId}`;
+      ? `215.9 × 279.4 mm · GLOBAL MENU (A–E) · ${idTag}`
+      : `215.9 × 279.4 mm · ${idTag}`;
     cardDetailTitle.textContent = state.programmable ? "Card Detail · GLOBAL MENU (A–E)" : "Card Detail · GRID";
 
     letterSheet.innerHTML = renderLetterSheetSvg({
       startId: state.startId,
+      perPage: state.perPage,
       contentMode: state.contentMode,
       programmable: state.programmable,
       showGuides: state.showGuides,
@@ -1186,6 +1268,7 @@
 
     printOutput.innerHTML = renderLetterSheetSvg({
       startId: state.startId,
+      perPage: state.perPage,
       contentMode: "blank",
       programmable: state.programmable,
       showGuides: false,
@@ -1205,7 +1288,7 @@
 
     eventDot.classList.add("pulse");
     setTimeout(() => eventDot.classList.remove("pulse"), 180);
-    const kind = state.programmable ? "GLOBAL MENU" : "GRID 4-UP";
+    const kind = state.programmable ? "GLOBAL MENU" : `GRID ${state.perPage}-UP`;
     eventText.innerHTML = `<strong>CARD ${id}</strong> · ${kind} → <strong>${action}</strong> triggered`;
   }
 
@@ -1221,8 +1304,10 @@
     }
   });
 
+  btnPer4.addEventListener("click", () => { state.perPage = 4; render(); });
+  btnPer1.addEventListener("click", () => { state.perPage = 1; render(); });
   contentSelect.addEventListener("change", () => { state.contentMode = contentSelect.value; render(); });
-  startIdInput.addEventListener("input", () => { state.startId = clampStartId(startIdInput.value); render(); });
+  startIdInput.addEventListener("input", () => { state.startId = clampStartId(startIdInput.value, state.perPage); render(); });
   optGuides.addEventListener("change", () => { state.showGuides = optGuides.checked; render(); });
   optDims.addEventListener("change", () => { state.showDims = optDims.checked; render(); });
   optCuts.addEventListener("change", () => { state.showCuts = optCuts.checked; render(); });

@@ -39,6 +39,7 @@ export default defineConfig({
         cv: resolve(import.meta.dirname, "cv.html"),
         card: resolve(import.meta.dirname, "card.html"),
         lucida: resolve(import.meta.dirname, "lucida.html"),
+        "card-printer": resolve(import.meta.dirname, "docs/08-card-exp.html"),
       },
     },
   },

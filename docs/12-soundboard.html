@@ -1,0 +1,2228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Card UI Soundboard — Hover · Trigger · Commit · Cancel · Distance · Multi-Step</title>
+<style>
+  :root {
+    --bg: #e7e7e3;
+    --panel: #f7f7f4;
+    --paper: #ffffff;
+    --ink: #0f0f0f;
+    --muted: #555550;
+    --line: #cfcfc8;
+    --strong: #111111;
+    --accent: #0057e7;
+    --ok: #15803d;
+    --warn: #b45309;
+    --ui: "Inter", "Helvetica Neue", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.45 var(--ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Top Bar ---- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(247, 247, 244, 0.95);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar-inner {
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 11px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font: 700 15px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .spec-pill {
+    font: 500 11.5px/1 var(--mono);
+    color: var(--muted);
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+  }
+
+  .top-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+  }
+
+  .vol-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 600 11px/1 var(--mono);
+    color: var(--muted);
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 5px 8px;
+  }
+
+  .vol-wrap input[type="range"] {
+    width: 72px;
+    accent-color: #111;
+    margin: 0;
+  }
+
+  .selection-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 600 12px/1 var(--mono);
+  }
+
+  .selection-code {
+    background: #111;
+    color: #fff;
+    padding: 7px 11px;
+    letter-spacing: 0.05em;
+  }
+
+  .btn-copy,
+  .btn-preset {
+    appearance: none;
+    border: 1.5px solid #111;
+    background: #fff;
+    color: #111;
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 7px 10px;
+    cursor: pointer;
+    transition: background 110ms ease, color 110ms ease;
+  }
+  .btn-copy:hover,
+  .btn-preset:hover { background: #111; color: #fff; }
+
+  /* ---- Preset & Principles Ribbon ---- */
+  .ribbon {
+    max-width: 1520px;
+    margin: 16px auto 0;
+    padding: 0 24px;
+  }
+
+  .ribbon-inner {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+  }
+
+  .principles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font: 500 11.5px/1.35 var(--mono);
+    color: var(--muted);
+  }
+
+  .principles strong { color: var(--ink); }
+
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font: 600 11px/1 var(--mono);
+    color: var(--muted);
+  }
+
+  .btn-preset {
+    border-width: 1px;
+    border-color: #999;
+    padding: 5px 8px;
+    font-size: 10.5px;
+  }
+
+  /* ---- Workspace ---- */
+  main {
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 16px 24px 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    gap: 24px;
+    align-items: start;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* ---- Sound Group ---- */
+  .group {
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+
+  .group-head {
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .group-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .num-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    background: #111;
+    color: #fff;
+    font: 700 13px/1 var(--mono);
+  }
+
+  .group-head h2 {
+    margin: 0;
+    font: 700 14px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .slot-tag {
+    font: 500 10.5px/1 var(--mono);
+    color: var(--muted);
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 3px 7px;
+    text-transform: uppercase;
+  }
+
+  .group-desc {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* ---- Option Cards Grid ---- */
+  .options {
+    padding: 14px 16px 16px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .opt {
+    appearance: none;
+    text-align: left;
+    background: #fff;
+    border: 1.5px solid var(--line);
+    padding: 10px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 110ms ease, box-shadow 110ms ease, background 110ms ease;
+    color: var(--ink);
+    position: relative;
+  }
+
+  .opt:hover {
+    border-color: #666;
+  }
+
+  .opt.is-selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: #fbfdff;
+  }
+
+  .opt.is-playing {
+    background: #f0f7ff;
+  }
+
+  .opt-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .opt-code {
+    font: 700 12px/1 var(--mono);
+    padding: 3px 6px;
+    background: #f0f0ec;
+    border: 1px solid #d5d5ce;
+  }
+
+  .opt.is-selected .opt-code {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .play-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: 700 10px/1 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 3px 6px;
+    border: 1px solid #ccc;
+    background: #fafaf7;
+    color: #222;
+  }
+
+  .opt:hover .play-pill {
+    border-color: #111;
+    background: #111;
+    color: #fff;
+  }
+
+  .opt.is-playing .play-pill {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .opt-viz {
+    height: 54px;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.06) 1px, transparent 0) 0 0 / 10px 10px,
+      #f8f8f5;
+    border: 1px solid #e6e6e0;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .opt-viz svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .opt-viz .play-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    width: 0%;
+    background: var(--accent);
+    transition: none;
+  }
+
+  .opt-name {
+    font: 700 12px/1.25 var(--ui);
+    color: var(--ink);
+  }
+
+  .opt-note {
+    font: 400 11px/1.35 var(--ui);
+    color: var(--muted);
+  }
+
+  /* ---- Sticky Live Interactive Test Desk ---- */
+  .desk-pane {
+    position: sticky;
+    top: 66px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .desk-head {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .desk-head h2 {
+    margin: 0;
+    font: 700 13px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .desk-body {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .sim-box {
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sim-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sim-title {
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  .sim-readout {
+    font: 600 11px/1 var(--mono);
+    color: var(--accent);
+  }
+
+  .sim-hint {
+    margin: 0;
+    font: 400 11px/1.35 var(--ui);
+    color: var(--muted);
+  }
+
+  /* Dwell Hold Pad */
+  .dwell-pad {
+    appearance: none;
+    width: 100%;
+    height: 54px;
+    border: 2px solid #111;
+    background: #fafaf7;
+    color: #111;
+    font: 700 12px/1 var(--mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .dwell-pad .dwell-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0%;
+    background: rgba(0, 87, 231, 0.16);
+    pointer-events: none;
+  }
+
+  .dwell-pad.is-triggered {
+    border-color: var(--ok);
+    background: #f0fdf4;
+    color: var(--ok);
+  }
+
+  .dwell-pad span {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Distance Scrubber (Scale) */
+  .scale-track {
+    position: relative;
+    height: 44px;
+    background:
+      linear-gradient(90deg, #f3f3ee 0%, #ffffff 33%, #f3f3ee 100%);
+    border: 1.5px solid #111;
+    cursor: ew-resize;
+    user-select: none;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+  }
+
+  .scale-notch {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 33.33%;
+    width: 2px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+
+  .scale-notch::after {
+    content: "1.0×";
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font: 700 9.5px/1 var(--mono);
+    color: var(--accent);
+  }
+
+  .scale-thumb {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 14px;
+    margin-left: -7px;
+    left: 33.33%;
+    background: #111;
+    pointer-events: none;
+  }
+
+  .scale-labels {
+    display: flex;
+    justify-content: space-between;
+    font: 500 10px/1 var(--mono);
+    color: var(--muted);
+  }
+
+  /* Concentric Radial Ring Strip (Layers) */
+  .rings-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    border: 1.5px solid #111;
+    background: #fff;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .ring-stop {
+    padding: 9px 2px;
+    text-align: center;
+    font: 700 10px/1.15 var(--mono);
+    border-right: 1px solid var(--line);
+    cursor: pointer;
+    transition: background 90ms ease, color 90ms ease;
+    color: #333;
+  }
+
+  .ring-stop:last-child { border-right: 0; }
+  .ring-stop.is-active { background: #111; color: #fff; }
+  .ring-stop[data-kind="trace"].is-active { background: #0284c7; color: #fff; }
+  .ring-stop[data-kind="noop"].is-active { background: #64748b; color: #fff; }
+
+  /* Workflow Sequence Buttons */
+  .seq-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .seq-btn {
+    appearance: none;
+    border: 1.5px solid #111;
+    background: #fff;
+    color: #111;
+    padding: 8px 8px;
+    font: 700 10.5px/1.25 var(--mono);
+    text-transform: uppercase;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .seq-btn small {
+    font: 500 9.5px/1.2 var(--ui);
+    text-transform: none;
+    color: var(--muted);
+  }
+
+  .seq-btn:hover { background: #111; color: #fff; }
+  .seq-btn:hover small { color: #d4d4d8; }
+  .seq-btn.is-running { border-color: var(--accent); background: #eff6ff; color: var(--accent); }
+
+  /* Grammar Summary Table */
+  .grammar-map {
+    padding: 10px 14px 12px;
+    border-top: 1px solid var(--line);
+    font: 500 11px/1.5 var(--mono);
+    color: var(--muted);
+  }
+
+  .grammar-map div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid #e3e3dc;
+    padding: 3px 0;
+  }
+
+  .grammar-map div:last-child { border-bottom: 0; }
+  .grammar-map strong { color: var(--ink); text-align: right; }
+
+  @media (max-width: 1260px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    .desk-pane { position: static; }
+  }
+
+  @media (max-width: 900px) {
+    .options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>Card UI Soundboard</h1>
+      <span class="spec-pill">Web Audio Synth · Unified Acoustic Language · Timed + Distance-Aware</span>
+    </div>
+    <div class="top-right">
+      <label class="vol-wrap" title="Master output gain">
+        VOL
+        <input id="master-vol" type="range" min="0" max="100" value="70">
+      </label>
+      <div class="selection-bar">
+        <span class="selection-code" id="sel-code">1A · 2A · 3A · 4A · 5A · 6A · 7A</span>
+        <button class="btn-copy" id="btn-copy" type="button">Copy Picks</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="ribbon">
+  <div class="ribbon-inner">
+    <div class="principles">
+      <span><strong>1. Consistency:</strong> Same semantic action = same sound across all cards.</span>
+      <span><strong>2. Time:</strong> Dwell progress modulates pitch/pulse across 0→1000 ms.</span>
+      <span><strong>3. Distance:</strong> Scale &amp; radial rings map mm/stops to pitch &amp; detents.</span>
+    </div>
+    <div class="presets">
+      <span>Presets:</span>
+      <button type="button" class="btn-preset" data-preset="1A,2A,3C,4B,5B,6B,7B">Swiss Hardware</button>
+      <button type="button" class="btn-preset" data-preset="1B,2B,3B,4A,5A,6A,7C">Pure Studio</button>
+      <button type="button" class="btn-preset" data-preset="1D,2E,3A,4D,5D,6C,7A">Tactile Paper</button>
+      <button type="button" class="btn-preset" data-preset="1C,2D,3E,4E,5C,6D,7E">OP-1 Synth</button>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section class="rows" id="rows"></section>
+
+  <aside class="desk-pane">
+    <div class="desk-head">
+      <h2>Live Sound Desk</h2>
+      <span class="slot-tag" id="desk-status">Ready · Click or Hold</span>
+    </div>
+
+    <div class="desk-body">
+      <!-- 1. Timed Hover / Dwell Simulator -->
+      <div class="sim-box">
+        <div class="sim-head">
+          <span class="sim-title">1. Timed Dwell Pad (1000 ms)</span>
+          <span class="sim-readout" id="dwell-readout">0%</span>
+        </div>
+        <button type="button" class="dwell-pad" id="dwell-pad">
+          <div class="dwell-fill" id="dwell-fill"></div>
+          <span id="dwell-label">Press &amp; Hold 1s to Trigger</span>
+        </button>
+        <p class="sim-hint">Uses Row 1 while charging, Row 2 at 1000 ms, or Row 4 if released early.</p>
+      </div>
+
+      <!-- 2. Distance-Sensitive Continuous Scale Scrubber -->
+      <div class="sim-box">
+        <div class="sim-head">
+          <span class="sim-title">2. Scale Distance Scrubber</span>
+          <span class="sim-readout" id="scale-readout">1.00× (60 mm)</span>
+        </div>
+        <div class="scale-track" id="scale-track" title="Drag left/right to hear distance-mapped scaling">
+          <div class="scale-notch"></div>
+          <div class="scale-thumb" id="scale-thumb"></div>
+        </div>
+        <div class="scale-labels">
+          <span>0.25× (15mm)</span>
+          <span>1.00× (60mm)</span>
+          <span>2.50× (150mm)</span>
+        </div>
+        <p class="sim-hint">Drag horizontally to hear Row 5 pitch/detent feedback + 1.00× notch; release to confirm (Row 3).</p>
+      </div>
+
+      <!-- 3. Distance-Sensitive Discrete Layers Rings -->
+      <div class="sim-box">
+        <div class="sim-head">
+          <span class="sim-title">3. Layers Concentric Rings</span>
+          <span class="sim-readout" id="ring-readout">NO-OP</span>
+        </div>
+        <div class="rings-strip" id="rings-strip">
+          <div class="ring-stop is-active" data-idx="0" data-kind="noop">NO-OP<br><small>0mm</small></div>
+          <div class="ring-stop" data-idx="1" data-kind="trace">TRACE<br><small>24mm</small></div>
+          <div class="ring-stop" data-idx="2" data-kind="version">v3<br><small>48mm</small></div>
+          <div class="ring-stop" data-idx="3" data-kind="version">v2<br><small>70mm</small></div>
+          <div class="ring-stop" data-idx="4" data-kind="version">v1<br><small>93mm</small></div>
+          <div class="ring-stop" data-idx="5" data-kind="version">SKETCH<br><small>115mm</small></div>
+        </div>
+        <p class="sim-hint">Drag or click across rings to hear Row 6 distance-coded detents; double-click to commit (Row 3 / 4).</p>
+      </div>
+
+      <!-- 4. Full Multi-Step Action Demos -->
+      <div class="sim-box">
+        <div class="sim-head">
+          <span class="sim-title">4. Multi-Step Action Demos</span>
+          <span class="sim-readout" id="seq-readout">Idle</span>
+        </div>
+        <div class="seq-grid">
+          <button type="button" class="seq-btn" data-seq="stamp">
+            ▶ Stamp Ink
+            <small>Dwell → Trigger → Stamp</small>
+          </button>
+          <button type="button" class="seq-btn" data-seq="scan">
+            ▶ Pan &amp; Scan
+            <small>Dwell → Pan → Capture</small>
+          </button>
+          <button type="button" class="seq-btn" data-seq="render">
+            ▶ Voice Render
+            <small>Dwell → Mic → AI Ready</small>
+          </button>
+          <button type="button" class="seq-btn" data-seq="segment">
+            ▶ SAM Segment
+            <small>Mic → Lock Pt → Done</small>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grammar-map" id="grammar-map"></div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  /* =========================================================================
+   * 1. Zero-Dependency Web Audio Synthesis Engine (Clean Limiter + Noise Cache)
+   * ========================================================================= */
+  let audioCtx = null;
+  let masterGain = null;
+  let noiseBuffer = null;
+  let masterVol = 0.7;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -12;
+      comp.knee.value = 18;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.002;
+      comp.release.value = 0.08;
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = masterVol;
+      masterGain.connect(comp);
+      comp.connect(audioCtx.destination);
+
+      // 1-second white noise buffer for tactile mechanical / paper / shutter transients
+      const len = audioCtx.sampleRate;
+      noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const ch = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    }
+    if (audioCtx.state === "suspended") {
+      void audioCtx.resume();
+    }
+    return { ctx: audioCtx, out: masterGain, noise: noiseBuffer };
+  }
+
+  /** Play a clean pitched oscillator note with anti-click attack & exponential decay. */
+  function tone(ctx, out, {
+    type = "sine",
+    freq = 440,
+    freqEnd = null,
+    start = 0,
+    dur = 0.09,
+    gain = 0.22,
+    attack = 0.004,
+    q = null,
+    filterFreq = null,
+  }) {
+    const t0 = ctx.currentTime + start;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+    if (freqEnd !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + dur);
+    }
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, gain), t0 + Math.min(attack, dur * 0.45));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    if (filterFreq !== null) {
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(filterFreq, t0);
+      if (q !== null) f.Q.value = q;
+      osc.connect(f);
+      f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(out);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.015);
+  }
+
+  /** Play a short filtered noise burst (mechanical click, paper flick, shutter). */
+  function noiseBurst(ctx, out, noise, {
+    start = 0,
+    dur = 0.025,
+    gain = 0.16,
+    filterType = "bandpass",
+    freq = 2400,
+    freqEnd = null,
+    q = 2.2,
+  }) {
+    const t0 = ctx.currentTime + start;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = filterType;
+    f.frequency.setValueAtTime(freq, t0);
+    if (freqEnd !== null) {
+      f.frequency.exponentialRampToValueAtTime(Math.max(60, freqEnd), t0 + dur);
+    }
+    f.Q.value = q;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.002, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    src.connect(f);
+    f.connect(g);
+    g.connect(out);
+    src.start(t0, Math.random() * 0.5, dur + 0.02);
+  }
+
+  /** FM bell/crystal ping helper. */
+  function fmPing(ctx, out, {
+    carrier = 880,
+    ratio = 2.0,
+    modDepth = 220,
+    start = 0,
+    dur = 0.14,
+    gain = 0.18,
+  }) {
+    const t0 = ctx.currentTime + start;
+    const car = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const modG = ctx.createGain();
+    const g = ctx.createGain();
+
+    car.frequency.setValueAtTime(carrier, t0);
+    mod.frequency.setValueAtTime(carrier * ratio, t0);
+    modG.gain.setValueAtTime(modDepth, t0);
+    modG.gain.exponentialRampToValueAtTime(0.5, t0 + dur);
+
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    mod.connect(modG);
+    modG.connect(car.frequency);
+    car.connect(g);
+    g.connect(out);
+
+    car.start(t0);
+    mod.start(t0);
+    car.stop(t0 + dur + 0.02);
+    mod.stop(t0 + dur + 0.02);
+  }
+
+  /* =========================================================================
+   * 2. Sound Option Definitions (7 Semantic Roles × 5 Distinct Designs = 35)
+   * ========================================================================= */
+  // Helper: draw clean minimal SVG waveforms / envelopes for each option card
+  const VIZ = {
+    ticksAccel: () => {
+      const xs = [10, 28, 44, 58, 70, 81, 90, 98, 105, 111];
+      return xs.map((x, i) => {
+        const h = 10 + i * 2.8;
+        return `<line x1="${x}" y1="${46 - h}" x2="${x}" y2="46" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>`;
+      }).join("");
+    },
+    stepsUp: () => {
+      const pts = [[12, 40], [34, 34], [56, 27], [78, 19], [100, 11]];
+      return pts.map(([x, y]) =>
+        `<rect x="${x}" y="${y}" width="16" height="${46 - y}" fill="#111" opacity="0.85"/>`
+      ).join("");
+    },
+    sweepUp: () =>
+      `<path d="M8 44 C 36 42, 76 26, 114 10" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round"/>
+       <path d="M8 44 C 36 42, 76 26, 114 10 L114 46 L8 46 Z" fill="rgba(0,87,231,0.12)"/>`,
+    marimbaUp: () => {
+      const pts = [[14, 38], [38, 32], [62, 24], [86, 16], [108, 10]];
+      return pts.map(([x, y]) =>
+        `<circle cx="${x}" cy="${y}" r="4.2" fill="#111"/><line x1="${x}" y1="${y}" x2="${x}" y2="46" stroke="#111" stroke-width="1.3" stroke-dasharray="2 2"/>`
+      ).join("");
+    },
+    geiger: () => {
+      const xs = [10, 24, 36, 47, 56, 64, 71, 78, 84, 90, 95, 100, 105, 110];
+      return xs.map((x, i) => {
+        const h = 7 + (i % 3) * 4 + i * 1.4;
+        return `<line x1="${x}" y1="${44 - h}" x2="${x}" y2="44" stroke="#111" stroke-width="1.5"/>`;
+      }).join("");
+    },
+    clickPip: () =>
+      `<line x1="28" y1="8" x2="28" y2="46" stroke="#111" stroke-width="3"/>
+       <path d="M36 27 Q 54 6, 72 27 T 106 27" fill="none" stroke="#111" stroke-width="2"/>`,
+    twoUp: () =>
+      `<rect x="26" y="24" width="26" height="10" rx="5" fill="#111"/>
+       <rect x="64" y="13" width="32" height="10" rx="5" fill="#0057e7"/>`,
+    shutter: () =>
+      `<line x1="34" y1="10" x2="34" y2="44" stroke="#111" stroke-width="2.5"/>
+       <line x1="46" y1="16" x2="46" y2="44" stroke="#111" stroke-width="4.5"/>
+       <path d="M56 36 Q 76 18, 102 38" fill="none" stroke="#111" stroke-width="2"/>`,
+    crystal: () =>
+      `<circle cx="42" cy="27" r="6" fill="#111"/>
+       <circle cx="42" cy="27" r="13" fill="none" stroke="#111" stroke-width="1.4" opacity="0.65"/>
+       <circle cx="42" cy="27" r="20" fill="none" stroke="#0057e7" stroke-width="1.2" opacity="0.45"/>
+       <line x1="66" y1="27" x2="108" y2="27" stroke="#111" stroke-width="1.6" stroke-dasharray="3 3"/>`,
+    pluck: () =>
+      `<path d="M18 36 Q 42 8, 56 26 T 106 28" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round"/>`,
+    stampChord: () =>
+      `<rect x="18" y="20" width="16" height="24" fill="#111"/>
+       <line x1="46" y1="36" x2="106" y2="36" stroke="#111" stroke-width="2.2"/>
+       <line x1="46" y1="27" x2="106" y2="27" stroke="#0057e7" stroke-width="2.2"/>
+       <line x1="46" y1="18" x2="106" y2="18" stroke="#111" stroke-width="2.2"/>`,
+    triad: () =>
+      `<circle cx="28" cy="36" r="5" fill="#111"/>
+       <circle cx="58" cy="26" r="5.5" fill="#111"/>
+       <circle cx="88" cy="15" r="6" fill="#0057e7"/>
+       <line x1="28" y1="36" x2="88" y2="15" stroke="#111" stroke-width="1.4"/>`,
+    doubleLatch: () =>
+      `<rect x="34" y="14" width="8" height="28" fill="#111"/>
+       <rect x="60" y="9" width="12" height="33" fill="#0057e7"/>`,
+    whirChime: () =>
+      `<path d="M14 34 L 54 34" stroke="#111" stroke-width="3" stroke-dasharray="3 2"/>
+       <path d="M62 34 L 84 14 L 106 14" fill="none" stroke="#0057e7" stroke-width="2.4"/>`,
+    fifthChord: () =>
+      `<path d="M18 34 Q 60 22, 108 32" fill="none" stroke="#111" stroke-width="2.4"/>
+       <path d="M18 22 Q 60 10, 108 20" fill="none" stroke="#0057e7" stroke-width="2.4"/>`,
+    twoDown: () =>
+      `<rect x="26" y="14" width="28" height="10" rx="5" fill="#111"/>
+       <rect x="64" y="28" width="28" height="10" rx="5" fill="#64748b"/>`,
+    softClick: () =>
+      `<line x1="56" y1="18" x2="56" y2="42" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+       <line x1="66" y1="26" x2="66" y2="42" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>`,
+    brushOut: () =>
+      `<path d="M16 14 C 46 18, 72 36, 108 42" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="2 2"/>`,
+    woodTap: () =>
+      `<circle cx="60" cy="30" r="9" fill="#111"/>
+       <circle cx="60" cy="30" r="15" fill="none" stroke="#64748b" stroke-width="1.4"/>`,
+    ratchetDown: () =>
+      `<line x1="36" y1="14" x2="36" y2="34" stroke="#111" stroke-width="2.4"/>
+       <line x1="56" y1="22" x2="56" y2="38" stroke="#111" stroke-width="2.4"/>
+       <line x1="76" y1="30" x2="76" y2="42" stroke="#64748b" stroke-width="2.4"/>`,
+    distGlide: () =>
+      `<path d="M10 42 L 46 28 L 112 10" fill="none" stroke="#111" stroke-width="2.4"/>
+       <line x1="46" y1="8" x2="46" y2="46" stroke="#0057e7" stroke-width="1.6" stroke-dasharray="3 2"/>`,
+    distRuler: () =>
+      Array.from({ length: 11 }, (_, i) => {
+        const x = 10 + i * 10;
+        const accent = i === 3;
+        return `<line x1="${x}" y1="${accent ? 10 : 22 - i}" x2="${x}" y2="44" stroke="${accent ? "#0057e7" : "#111"}" stroke-width="${accent ? 2.8 : 1.7}"/>`;
+      }).join(""),
+    distFilter: () =>
+      `<polygon points="10,38 112,10 112,44 10,44" fill="rgba(0,87,231,0.14)" stroke="#111" stroke-width="1.8"/>`,
+    distOvertone: () =>
+      `<line x1="12" y1="38" x2="110" y2="38" stroke="#111" stroke-width="2.2"/>
+       <line x1="34" y1="28" x2="110" y2="28" stroke="#111" stroke-width="1.8" opacity="0.75"/>
+       <line x1="60" y1="18" x2="110" y2="18" stroke="#0057e7" stroke-width="1.8"/>
+       <line x1="84" y1="10" x2="110" y2="10" stroke="#0057e7" stroke-width="1.4"/>`,
+    distSonar: () =>
+      [14, 34, 52, 68, 81, 92, 101, 109].map((x, i) =>
+        `<circle cx="${x}" cy="${38 - i * 3.5}" r="3.1" fill="${i === 2 ? "#0057e7" : "#111"}"/>`
+      ).join(""),
+    ringsPenta: () =>
+      [0, 1, 2, 3, 4, 5].map((i) => {
+        const x = 14 + i * 18;
+        const y = i === 0 ? 34 : i === 1 ? 12 : 16 + (i - 2) * 7;
+        const col = i === 0 ? "#64748b" : i === 1 ? "#0057e7" : "#111";
+        return `<rect x="${x}" y="${y}" width="11" height="${46 - y}" fill="${col}"/>`;
+      }).join(""),
+    ringsKnob: () =>
+      [0, 1, 2, 3, 4, 5].map((i) => {
+        const r = 4 + i * 3.5;
+        return `<circle cx="60" cy="27" r="${r}" fill="none" stroke="${i === 1 ? "#0057e7" : "#111"}" stroke-width="${i === 1 ? 1.8 : 1.1}" stroke-dasharray="${i === 0 ? "none" : "3 2"}"/>`;
+      }).join(""),
+    ringsPaper: () =>
+      [0, 1, 2, 3, 4].map((i) =>
+        `<path d="M${18 + i * 18} 40 Q ${24 + i * 18} 12, ${32 + i * 18} 40" fill="none" stroke="${i === 1 ? "#0057e7" : "#111"}" stroke-width="1.9"/>`
+      ).join(""),
+    ringsBell: () =>
+      [0, 1, 2, 3, 4, 5].map((i) => {
+        const x = 16 + i * 17;
+        const y = i === 1 ? 14 : 20 + i * 3.5;
+        return `<circle cx="${x}" cy="${y}" r="4.5" fill="none" stroke="${i === 1 ? "#0057e7" : "#111"}" stroke-width="1.8"/>`;
+      }).join(""),
+    ringsDual: () =>
+      [0, 1, 2, 3, 4, 5].map((i) => {
+        const x = 15 + i * 18;
+        const h = i === 1 ? 30 : 28 - i * 3.5;
+        return `<line x1="${x}" y1="${44 - h}" x2="${x}" y2="44" stroke="${i === 1 ? "#0057e7" : "#111"}" stroke-width="2.4"/><circle cx="${x}" cy="${44 - h}" r="2.6" fill="#111"/>`;
+      }).join(""),
+    ambient: (variant) => {
+      const cols = ["#111", "#0057e7", "#15803d"];
+      if (variant === 0) {
+        return `<circle cx="22" cy="27" r="4" fill="#111"/><circle cx="34" cy="27" r="4" fill="#0057e7"/><path d="M48 27 Q 62 17, 76 27 T 96 27" fill="none" stroke="#64748b" stroke-width="1.8"/><circle cx="106" cy="18" r="5" fill="#15803d"/>`;
+      }
+      if (variant === 1) {
+        return `<rect x="16" y="18" width="8" height="18" fill="#111"/><line x1="36" y1="27" x2="82" y2="27" stroke="#64748b" stroke-width="2" stroke-dasharray="4 4"/><circle cx="102" cy="22" r="7" fill="none" stroke="#0057e7" stroke-width="2.2"/>`;
+      }
+      if (variant === 2) {
+        return `<path d="M14 34 L 34 18 M 44 28 Q 64 20, 84 28 M 94 34 L 110 12" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>`;
+      }
+      if (variant === 3) {
+        return `<line x1="20" y1="14" x2="20" y2="40" stroke="#111" stroke-width="2.5"/><circle cx="58" cy="27" r="9" fill="none" stroke="#64748b" stroke-width="1.4" stroke-dasharray="3 2"/><circle cx="58" cy="27" r="3" fill="#0057e7"/><circle cx="100" cy="22" r="5.5" fill="#15803d"/>`;
+      }
+      return cols.map((c, i) => `<rect x="${18 + i * 34}" y="${30 - i * 8}" width="18" height="${14 + i * 8}" fill="${c}"/>`).join("");
+    },
+  };
+
+  /* ---- Sound Synthesizers per Role & Variant ---- */
+
+  // 1. Timed Hover / Dwell Charge (stepFn called during real dwell OR full 1s preview)
+  const DWELL_SYNTH = {
+    A: {
+      name: "Clockwork Detents",
+      note: "Accelerating precision wooden/mechanical ticks rising subtly in pitch across 0→1000 ms.",
+      viz: VIZ.ticksAccel,
+      step(p) {
+        const { ctx, out, noise } = ensureAudio();
+        const freq = 360 * Math.pow(2.0, p);
+        noiseBurst(ctx, out, noise, { dur: 0.012, gain: 0.09 + p * 0.08, freq: 1800 + p * 2200, q: 3.0 });
+        tone(ctx, out, { type: "triangle", freq, dur: 0.032, gain: 0.07 + p * 0.08 });
+      },
+      intervalMs: (p) => 170 - p * 105, // 170ms -> 65ms
+      preview() {
+        const steps = [0.0, 0.17, 0.32, 0.45, 0.57, 0.67, 0.76, 0.84, 0.91, 0.97];
+        steps.forEach((p) => setTimeout(() => this.step(p), p * 920));
+        return 980;
+      },
+    },
+    B: {
+      name: "Pentatonic Time Steps",
+      note: "5 clean quantized pentatonic sine tones evenly spaced every 200 ms — musical countdown feel.",
+      viz: VIZ.stepsUp,
+      step(p) {
+        const { ctx, out } = ensureAudio();
+        const scale = [392.0, 440.0, 523.25, 587.33, 659.25]; // G4 A4 C5 D5 E5
+        const idx = Math.min(scale.length - 1, Math.floor(p * scale.length));
+        tone(ctx, out, { type: "sine", freq: scale[idx], dur: 0.11, gain: 0.14 + p * 0.05 });
+      },
+      intervalMs: () => 200,
+      preview() {
+        [0, 0.2, 0.4, 0.6, 0.8].forEach((p) => setTimeout(() => this.step(p), p * 950));
+        return 980;
+      },
+    },
+    C: {
+      name: "Analog Capacitor Sweep",
+      note: "Smooth low-pass-filtered triangle glide rising cleanly from C4 to G4 over 1 second.",
+      viz: VIZ.sweepUp,
+      startContinuous() {
+        const { ctx, out } = ensureAudio();
+        const t0 = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const filt = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(261.63, t0);
+        filt.type = "lowpass";
+        filt.frequency.setValueAtTime(420, t0);
+        filt.Q.value = 1.8;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.11, t0 + 0.06);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(out);
+        osc.start(t0);
+        return {
+          update(p) {
+            const now = ctx.currentTime;
+            osc.frequency.setTargetAtTime(261.63 * Math.pow(1.5, p), now, 0.03);
+            filt.frequency.setTargetAtTime(420 + p * 1800, now, 0.03);
+            g.gain.setTargetAtTime(0.09 + p * 0.09, now, 0.03);
+          },
+          stop() {
+            const now = ctx.currentTime;
+            g.gain.cancelScheduledValues(now);
+            g.gain.setTargetAtTime(0.0001, now, 0.02);
+            setTimeout(() => { try { osc.stop(); } catch {} }, 90);
+          },
+        };
+      },
+      preview() {
+        const h = this.startContinuous();
+        const start = performance.now();
+        const tick = () => {
+          const p = Math.min(1, (performance.now() - start) / 920);
+          h.update(p);
+          if (p < 1) requestAnimationFrame(tick);
+          else h.stop();
+        };
+        requestAnimationFrame(tick);
+        return 980;
+      },
+    },
+    D: {
+      name: "Soft Marimba Pulses",
+      note: "Warm damped mallet pulses stepping upward in pitch — gentle, tactile paper-desk energy.",
+      viz: VIZ.marimbaUp,
+      step(p) {
+        const { ctx, out } = ensureAudio();
+        const notes = [329.63, 392.0, 440.0, 523.25, 659.25];
+        const idx = Math.min(notes.length - 1, Math.floor(p * notes.length));
+        const f = notes[idx];
+        tone(ctx, out, { type: "sine", freq: f, dur: 0.14, gain: 0.16, attack: 0.002 });
+        tone(ctx, out, { type: "sine", freq: f * 4, dur: 0.025, gain: 0.04, attack: 0.001 });
+      },
+      intervalMs: () => 200,
+      preview() {
+        [0, 0.2, 0.4, 0.6, 0.8].forEach((p) => setTimeout(() => this.step(p), p * 950));
+        return 980;
+      },
+    },
+    E: {
+      name: "Micro Telemetry Grain",
+      note: "Ultra-subtle filtered micro-ticks accelerating softly — Dieter Rams precision without melody.",
+      viz: VIZ.geiger,
+      step(p) {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.009, gain: 0.07 + p * 0.07, freq: 2600 + p * 3200, q: 4.5 });
+      },
+      intervalMs: (p) => 150 - p * 95,
+      preview() {
+        const steps = [0, 0.14, 0.27, 0.39, 0.50, 0.60, 0.69, 0.77, 0.84, 0.90, 0.96];
+        steps.forEach((p) => setTimeout(() => this.step(p), p * 920));
+        return 960;
+      },
+    },
+  };
+
+  // 2. Trigger / Activate (instant confirmation on dwell completion)
+  const TRIGGER_SYNTH = {
+    A: {
+      name: "Switch Click + Pure Pip",
+      note: "Crisp 8 ms mechanical key transient layered with a tight 880 Hz confirmation pip.",
+      viz: VIZ.clickPip,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.012, gain: 0.22, freq: 2600, q: 2.0 });
+        tone(ctx, out, { type: "sine", freq: 880, dur: 0.09, gain: 0.18, attack: 0.002 });
+        return 140;
+      },
+    },
+    B: {
+      name: "Crisp Fifth Dyad",
+      note: "Fast, airy two-note glass chime (C5 → G5) in 95 ms — unmistakable activation.",
+      viz: VIZ.twoUp,
+      play() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 523.25, dur: 0.08, gain: 0.18, attack: 0.003 });
+        tone(ctx, out, { type: "sine", freq: 783.99, start: 0.045, dur: 0.12, gain: 0.20, attack: 0.003 });
+        return 190;
+      },
+    },
+    C: {
+      name: "Camera Shutter Snap",
+      note: "Dry physical shutter click + warm 140 Hz body resonance — tactile optical hardware feel.",
+      viz: VIZ.shutter,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.016, gain: 0.28, freq: 3400, q: 1.5 });
+        noiseBurst(ctx, out, noise, { start: 0.022, dur: 0.022, gain: 0.22, freq: 1800, q: 1.8 });
+        tone(ctx, out, { type: "sine", freq: 170, freqEnd: 95, dur: 0.055, gain: 0.22, attack: 0.002 });
+        return 130;
+      },
+    },
+    D: {
+      name: "OP-1 Crystal Ping",
+      note: "Clean FM metallic bell ping with fast decay — crisp modern synthesizer aesthetic.",
+      viz: VIZ.crystal,
+      play() {
+        const { ctx, out } = ensureAudio();
+        fmPing(ctx, out, { carrier: 1046.5, ratio: 2.5, modDepth: 280, dur: 0.15, gain: 0.19 });
+        return 180;
+      },
+    },
+    E: {
+      name: "Soft Pluck Pop",
+      note: "Warm pitch-envelope bubble/marimba pop — gentle and zero-fatigue for repeated triggers.",
+      viz: VIZ.pluck,
+      play() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 360, freqEnd: 740, dur: 0.065, gain: 0.24, attack: 0.002 });
+        tone(ctx, out, { type: "triangle", freq: 740, start: 0.03, dur: 0.08, gain: 0.11, attack: 0.003 });
+        return 140;
+      },
+    },
+  };
+
+  // 3. Commit / Stamp / Finish (positive resolution)
+  const COMMIT_SYNTH = {
+    A: {
+      name: "Physical Stamp + Shimmer",
+      note: "Satisfying low rubber-stamp thump followed by a warm resolved fifth harmonic.",
+      viz: VIZ.stampChord,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 150, freqEnd: 58, dur: 0.09, gain: 0.34, attack: 0.002 });
+        noiseBurst(ctx, out, noise, { dur: 0.024, gain: 0.18, filterType: "lowpass", freq: 900, q: 1.0 });
+        tone(ctx, out, { type: "sine", freq: 523.25, start: 0.035, dur: 0.22, gain: 0.14 });
+        tone(ctx, out, { type: "sine", freq: 783.99, start: 0.055, dur: 0.24, gain: 0.13 });
+        return 300;
+      },
+    },
+    B: {
+      name: "Resolved Triad Bloom",
+      note: "Fast staggered C5–E5–G5 sine arpeggio (180 ms) — clear musical closure.",
+      viz: VIZ.triad,
+      play() {
+        const { ctx, out } = ensureAudio();
+        [523.25, 659.25, 783.99].forEach((f, i) => {
+          tone(ctx, out, { type: "sine", freq: f, start: i * 0.042, dur: 0.20, gain: 0.16 });
+        });
+        return 300;
+      },
+    },
+    C: {
+      name: "Double-Click Mechanical Latch",
+      note: "Precision two-stage Swiss lock-in detent with subtle pitched body.",
+      viz: VIZ.doubleLatch,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.011, gain: 0.20, freq: 2400, q: 2.5 });
+        tone(ctx, out, { type: "triangle", freq: 520, dur: 0.035, gain: 0.14 });
+        noiseBurst(ctx, out, noise, { start: 0.055, dur: 0.016, gain: 0.26, freq: 3100, q: 2.2 });
+        tone(ctx, out, { type: "sine", freq: 780, start: 0.055, dur: 0.09, gain: 0.17 });
+        return 190;
+      },
+    },
+    D: {
+      name: "Slide-In + Bell Confirm",
+      note: "Short paper-eject brush resolving cleanly into a crisp glass confirmation tone.",
+      viz: VIZ.whirChime,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.065, gain: 0.12, filterType: "bandpass", freq: 1200, freqEnd: 2800, q: 1.6 });
+        fmPing(ctx, out, { carrier: 987.77, ratio: 2.0, modDepth: 160, start: 0.055, dur: 0.20, gain: 0.18 });
+        return 270;
+      },
+    },
+    E: {
+      name: "Warm Electric Fifth",
+      note: "Gentle Rhodes-style sine + subtle 2nd-harmonic fifth chord with smooth 260 ms release.",
+      viz: VIZ.fifthChord,
+      play() {
+        const { ctx, out } = ensureAudio();
+        [440, 659.25].forEach((f) => {
+          tone(ctx, out, { type: "sine", freq: f, dur: 0.28, gain: 0.16, attack: 0.006 });
+          tone(ctx, out, { type: "triangle", freq: f * 2, dur: 0.12, gain: 0.04, attack: 0.004 });
+        });
+        return 300;
+      },
+    },
+  };
+
+  // 4. Cancel / Close / Reject / Reset
+  const CANCEL_SYNTH = {
+    A: {
+      name: "Soft Descending Fifth",
+      note: "Gentle G4 → D4 sine drop (120 ms) — calm, non-punitive dismissal.",
+      viz: VIZ.twoDown,
+      play() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 392.0, dur: 0.08, gain: 0.15 });
+        tone(ctx, out, { type: "sine", freq: 293.66, start: 0.05, dur: 0.11, gain: 0.14 });
+        return 180;
+      },
+    },
+    B: {
+      name: "Muted Key Release",
+      note: "Damped low-pass switch release click — feels like letting go of a spring button.",
+      viz: VIZ.softClick,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.015, gain: 0.18, filterType: "lowpass", freq: 1100, q: 1.2 });
+        tone(ctx, out, { type: "sine", freq: 260, freqEnd: 145, dur: 0.055, gain: 0.16 });
+        return 110;
+      },
+    },
+    C: {
+      name: "Paper Brush Away",
+      note: "Delicate downward-swept paper swish — organic desk dismissal without a beep.",
+      viz: VIZ.brushOut,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.11, gain: 0.15, filterType: "bandpass", freq: 2400, freqEnd: 650, q: 1.4 });
+        return 140;
+      },
+    },
+    D: {
+      name: "Low Wood Tap",
+      note: "Single hollow marimba bass tap (220 Hz) — neutral reset / no-op close.",
+      viz: VIZ.woodTap,
+      play() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 220, freqEnd: 196, dur: 0.095, gain: 0.22, attack: 0.002 });
+        tone(ctx, out, { type: "triangle", freq: 660, dur: 0.018, gain: 0.05, attack: 0.001 });
+        return 130;
+      },
+    },
+    E: {
+      name: "Descending Micro-Ratchet",
+      note: "Three rapid soft downward ticks — tactile spring returning to origin.",
+      viz: VIZ.ratchetDown,
+      play() {
+        const { ctx, out, noise } = ensureAudio();
+        [0, 0.032, 0.064].forEach((s, i) => {
+          noiseBurst(ctx, out, noise, { start: s, dur: 0.009, gain: 0.14 - i * 0.03, freq: 2200 - i * 500, q: 3.0 });
+          tone(ctx, out, { type: "triangle", freq: 420 - i * 85, start: s, dur: 0.028, gain: 0.08 });
+        });
+        return 140;
+      },
+    },
+  };
+
+  // 5. Distance-Sensitive Continuous Control (Scale Mode: s in [0.25, 2.50], landmark at 1.00)
+  function playNotch1x() {
+    const { ctx, out, noise } = ensureAudio();
+    noiseBurst(ctx, out, noise, { dur: 0.010, gain: 0.20, freq: 3400, q: 3.0 });
+    tone(ctx, out, { type: "sine", freq: 1046.5, dur: 0.05, gain: 0.13 });
+  }
+
+  const SCALE_SYNTH = {
+    A: {
+      name: "Pitch Glide + 1.0× Notch",
+      note: "Smooth logarithmic sine pitch maps distance directly (0.25×→2.5×) with a crisp detent at 1.00×.",
+      viz: VIZ.distGlide,
+      startDrag(scale0) {
+        const { ctx, out } = ensureAudio();
+        const t0 = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        const toFreq = (s) => 220 * Math.pow(Math.max(0.25, s) / 0.25, 0.65);
+        osc.frequency.setValueAtTime(toFreq(scale0), t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.13, t0 + 0.03);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t0);
+        let prev = scale0;
+        return {
+          update(s) {
+            osc.frequency.setTargetAtTime(toFreq(s), ctx.currentTime, 0.02);
+            if ((prev < 1 && s >= 1) || (prev > 1 && s <= 1)) playNotch1x();
+            prev = s;
+          },
+          stop() {
+            const now = ctx.currentTime;
+            g.gain.setTargetAtTime(0.0001, now, 0.02);
+            setTimeout(() => { try { osc.stop(); } catch {} }, 80);
+          },
+        };
+      },
+      preview() {
+        const h = this.startDrag(0.4);
+        const t0 = performance.now();
+        const step = () => {
+          const u = Math.min(1, (performance.now() - t0) / 1150);
+          const s = 0.4 + u * 1.8;
+          h.update(s);
+          if (u < 1) requestAnimationFrame(step);
+          else h.stop();
+        };
+        requestAnimationFrame(step);
+        return 1200;
+      },
+    },
+    B: {
+      name: "Vernier Ruler Detents",
+      note: "Discrete mechanical ticks every 0.10× step rising with distance, accented at 1.00× — caliper feel.",
+      viz: VIZ.distRuler,
+      startDrag(scale0) {
+        let lastStep = Math.round(scale0 * 10);
+        const tick = (st) => {
+          const { ctx, out, noise } = ensureAudio();
+          const isOne = st === 10;
+          const freq = 260 + st * 32;
+          noiseBurst(ctx, out, noise, { dur: 0.009, gain: isOne ? 0.24 : 0.12, freq: isOne ? 3600 : 2000 + st * 70, q: 3.2 });
+          tone(ctx, out, { type: "triangle", freq, dur: isOne ? 0.065 : 0.028, gain: isOne ? 0.18 : 0.09 });
+        };
+        tick(lastStep);
+        return {
+          update(s) {
+            const st = Math.round(s * 10);
+            if (st !== lastStep) {
+              lastStep = st;
+              tick(st);
+            }
+          },
+          stop() {},
+        };
+      },
+      preview() {
+        const h = this.startDrag(0.5);
+        const t0 = performance.now();
+        const step = () => {
+          const u = Math.min(1, (performance.now() - t0) / 1150);
+          h.update(0.5 + u * 1.4);
+          if (u < 1) requestAnimationFrame(step);
+          else h.stop();
+        };
+        requestAnimationFrame(step);
+        return 1200;
+      },
+    },
+    C: {
+      name: "Elastic Filter Stretch",
+      note: "Grounded warm drone whose resonant low-pass filter opens smoothly as you stretch larger.",
+      viz: VIZ.distFilter,
+      startDrag(scale0) {
+        const { ctx, out } = ensureAudio();
+        const t0 = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const filt = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(164.81, t0); // E3
+        filt.type = "lowpass";
+        filt.Q.value = 3.2;
+        const toCut = (s) => 220 + Math.max(0, s - 0.25) * 1450;
+        filt.frequency.setValueAtTime(toCut(scale0), t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.085, t0 + 0.04);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(out);
+        osc.start(t0);
+        let prev = scale0;
+        return {
+          update(s) {
+            filt.frequency.setTargetAtTime(toCut(s), ctx.currentTime, 0.025);
+            osc.frequency.setTargetAtTime(164.81 * (0.85 + s * 0.15), ctx.currentTime, 0.03);
+            if ((prev < 1 && s >= 1) || (prev > 1 && s <= 1)) playNotch1x();
+            prev = s;
+          },
+          stop() {
+            g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.025);
+            setTimeout(() => { try { osc.stop(); } catch {} }, 90);
+          },
+        };
+      },
+      preview() {
+        const h = this.startDrag(0.35);
+        const t0 = performance.now();
+        const step = () => {
+          const u = Math.min(1, (performance.now() - t0) / 1150);
+          h.update(0.35 + u * 1.9);
+          if (u < 1) requestAnimationFrame(step);
+          else h.stop();
+        };
+        requestAnimationFrame(step);
+        return 1200;
+      },
+    },
+    D: {
+      name: "Harmonic Overtone Bloom",
+      note: "Root pitch stays calm while fifth and octave harmonics bloom in proportionally with scale size.",
+      viz: VIZ.distOvertone,
+      startDrag(scale0) {
+        const { ctx, out } = ensureAudio();
+        const t0 = ctx.currentTime;
+        const freqs = [261.63, 392.0, 523.25, 783.99];
+        const oscs = freqs.map((f) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = "sine";
+          o.frequency.setValueAtTime(f, t0);
+          g.gain.setValueAtTime(0.0001, t0);
+          o.connect(g);
+          g.connect(out);
+          o.start(t0);
+          return { o, g };
+        });
+        const apply = (s) => {
+          const norm = Math.max(0, Math.min(1, (s - 0.25) / 2.25));
+          const now = ctx.currentTime;
+          oscs[0].g.gain.setTargetAtTime(0.11, now, 0.03);
+          oscs[1].g.gain.setTargetAtTime(Math.max(0.0001, norm * 0.09), now, 0.03);
+          oscs[2].g.gain.setTargetAtTime(Math.max(0.0001, Math.max(0, norm - 0.25) * 0.10), now, 0.03);
+          oscs[3].g.gain.setTargetAtTime(Math.max(0.0001, Math.max(0, norm - 0.55) * 0.11), now, 0.03);
+        };
+        apply(scale0);
+        let prev = scale0;
+        return {
+          update(s) {
+            apply(s);
+            if ((prev < 1 && s >= 1) || (prev > 1 && s <= 1)) playNotch1x();
+            prev = s;
+          },
+          stop() {
+            const now = ctx.currentTime;
+            oscs.forEach(({ g }) => g.gain.setTargetAtTime(0.0001, now, 0.025));
+            setTimeout(() => oscs.forEach(({ o }) => { try { o.stop(); } catch {} }), 90);
+          },
+        };
+      },
+      preview() {
+        const h = this.startDrag(0.3);
+        const t0 = performance.now();
+        const step = () => {
+          const u = Math.min(1, (performance.now() - t0) / 1150);
+          h.update(0.3 + u * 2.0);
+          if (u < 1) requestAnimationFrame(step);
+          else h.stop();
+        };
+        requestAnimationFrame(step);
+        return 1200;
+      },
+    },
+    E: {
+      name: "Sonar Range Pulses",
+      note: "Soft periodic ping whose pitch and pulse rate shift smoothly with radial distance.",
+      viz: VIZ.distSonar,
+      startDrag(scale0) {
+        let cur = scale0;
+        let stopped = false;
+        let timer = 0;
+        let prev = scale0;
+        const loop = () => {
+          if (stopped) return;
+          const { ctx, out } = ensureAudio();
+          const freq = 260 + cur * 260;
+          tone(ctx, out, { type: "sine", freq, dur: 0.055, gain: 0.14, attack: 0.002 });
+          const ms = Math.max(70, Math.min(260, 240 - cur * 75));
+          timer = setTimeout(loop, ms);
+        };
+        loop();
+        return {
+          update(s) {
+            cur = s;
+            if ((prev < 1 && s >= 1) || (prev > 1 && s <= 1)) playNotch1x();
+            prev = s;
+          },
+          stop() {
+            stopped = true;
+            clearTimeout(timer);
+          },
+        };
+      },
+      preview() {
+        const h = this.startDrag(0.35);
+        const t0 = performance.now();
+        const step = () => {
+          const u = Math.min(1, (performance.now() - t0) / 1150);
+          h.update(0.35 + u * 1.9);
+          if (u < 1) requestAnimationFrame(step);
+          else h.stop();
+        };
+        requestAnimationFrame(step);
+        return 1200;
+      },
+    },
+  };
+
+  // 6. Distance-Sensitive Discrete Zones (Layers Concentric Rings: 0=No-Op, 1=Trace, 2..5=Versions newest->SKETCH)
+  const RING_SYNTH = {
+    A: {
+      name: "Pentatonic Depth Steps",
+      note: "Newest → oldest descends a clean pentatonic scale; Trace gets a bright glass accent, No-Op a soft thud.",
+      viz: VIZ.ringsPenta,
+      playStop(idx) {
+        const { ctx, out } = ensureAudio();
+        if (idx === 0) {
+          tone(ctx, out, { type: "sine", freq: 210, dur: 0.055, gain: 0.13 });
+        } else if (idx === 1) {
+          fmPing(ctx, out, { carrier: 1174.66, ratio: 2.0, modDepth: 140, dur: 0.11, gain: 0.15 });
+        } else {
+          const notes = [659.25, 587.33, 523.25, 440.0, 392.0, 329.63]; // E5 D5 C5 A4 G4 E4
+          const f = notes[Math.min(notes.length - 1, idx - 2)];
+          tone(ctx, out, { type: "sine", freq: f, dur: 0.095, gain: 0.17 });
+        }
+      },
+      preview() {
+        [0, 1, 2, 3, 4, 5].forEach((idx, i) => setTimeout(() => this.playStop(idx), i * 165));
+        return 1080;
+      },
+    },
+    B: {
+      name: "Machined Rotary Encoder",
+      note: "Crisp physical aluminum-dial detents subtly pitch-coded by ring radius.",
+      viz: VIZ.ringsKnob,
+      playStop(idx) {
+        const { ctx, out, noise } = ensureAudio();
+        const isTrace = idx === 1;
+        const f = idx === 0 ? 1100 : isTrace ? 3800 : Math.max(900, 2900 - (idx - 2) * 380);
+        noiseBurst(ctx, out, noise, { dur: 0.011, gain: isTrace ? 0.24 : 0.19, freq: f, q: 3.4 });
+        tone(ctx, out, { type: "triangle", freq: isTrace ? 960 : 560 - idx * 55, dur: 0.032, gain: 0.11 });
+      },
+      preview() {
+        [0, 1, 2, 3, 4, 5].forEach((idx, i) => setTimeout(() => this.playStop(idx), i * 165));
+        return 1080;
+      },
+    },
+    C: {
+      name: "Paper Layer Flip",
+      note: "Delicate high-passed acoustic card flicks pitched down as you leaf deeper into layer history.",
+      viz: VIZ.ringsPaper,
+      playStop(idx) {
+        const { ctx, out, noise } = ensureAudio();
+        if (idx === 1) {
+          noiseBurst(ctx, out, noise, { dur: 0.025, gain: 0.15, freq: 3400, q: 2.0 });
+          tone(ctx, out, { type: "sine", freq: 987.77, dur: 0.08, gain: 0.11 });
+          return;
+        }
+        const f = idx === 0 ? 900 : Math.max(1000, 2700 - (idx - 2) * 360);
+        noiseBurst(ctx, out, noise, { dur: 0.036, gain: 0.17, filterType: "bandpass", freq: f, freqEnd: f * 0.72, q: 1.8 });
+      },
+      preview() {
+        [0, 1, 2, 3, 4, 5].forEach((idx, i) => setTimeout(() => this.playStop(idx), i * 165));
+        return 1080;
+      },
+    },
+    D: {
+      name: "Glass Harmonic Rings",
+      note: "Airy FM bell ticks stepping downward through older layers — crystal clear spatial depth.",
+      viz: VIZ.ringsBell,
+      playStop(idx) {
+        const { ctx, out } = ensureAudio();
+        if (idx === 0) {
+          tone(ctx, out, { type: "sine", freq: 260, dur: 0.05, gain: 0.12 });
+        } else if (idx === 1) {
+          fmPing(ctx, out, { carrier: 1318.5, ratio: 2.0, modDepth: 220, dur: 0.12, gain: 0.15 });
+        } else {
+          const notes = [880, 783.99, 659.25, 587.33, 523.25];
+          fmPing(ctx, out, { carrier: notes[Math.min(notes.length - 1, idx - 2)], ratio: 2.0, modDepth: 140, dur: 0.10, gain: 0.14 });
+        }
+      },
+      preview() {
+        [0, 1, 2, 3, 4, 5].forEach((idx, i) => setTimeout(() => this.playStop(idx), i * 165));
+        return 1080;
+      },
+    },
+    E: {
+      name: "Wood Tick + Pitch Tail",
+      note: "Combines a crisp boundary click with a short pitched resonance so both edge-crossing & layer index read clearly.",
+      viz: VIZ.ringsDual,
+      playStop(idx) {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.008, gain: 0.13, freq: 2400, q: 3.0 });
+        const freqs = [246.94, 1046.5, 659.25, 587.33, 523.25, 440.0];
+        tone(ctx, out, { type: "sine", freq: freqs[Math.min(freqs.length - 1, idx)], dur: 0.075, gain: 0.15 });
+      },
+      preview() {
+        [0, 1, 2, 3, 4, 5].forEach((idx, i) => setTimeout(() => this.playStop(idx), i * 165));
+        return 1080;
+      },
+    },
+  };
+
+  // 7. Multi-Step & Async States (Mic Open · Pan/Process Pulse · AI Result Arrival)
+  const STATE_SYNTH = {
+    A: {
+      name: "Warm Studio Telemetry",
+      note: "Soft 2-pip mic open, calm sub-pulse during work, bright upward chord on Gemini/SAM completion.",
+      viz: () => VIZ.ambient(0),
+      micOpen() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 587.33, dur: 0.06, gain: 0.16 });
+        tone(ctx, out, { type: "sine", freq: 880.0, start: 0.065, dur: 0.09, gain: 0.16 });
+      },
+      pulse() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 330, dur: 0.08, gain: 0.09 });
+      },
+      aiReady() {
+        const { ctx, out } = ensureAudio();
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          tone(ctx, out, { type: "sine", freq: f, start: i * 0.055, dur: 0.26, gain: 0.13 });
+        });
+      },
+      preview() {
+        this.micOpen();
+        setTimeout(() => this.pulse(), 380);
+        setTimeout(() => this.pulse(), 620);
+        setTimeout(() => this.aiReady(), 900);
+        return 1260;
+      },
+    },
+    B: {
+      name: "Tape Transport Hardware",
+      note: "Crisp analog deck engage click, quiet rhythmic reel tick, clean hardware bell on arrival.",
+      viz: () => VIZ.ambient(1),
+      micOpen() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.018, gain: 0.24, freq: 2200, q: 1.8 });
+        tone(ctx, out, { type: "triangle", freq: 440, dur: 0.05, gain: 0.14 });
+      },
+      pulse() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.01, gain: 0.10, freq: 1700, q: 3.0 });
+      },
+      aiReady() {
+        const { ctx, out } = ensureAudio();
+        fmPing(ctx, out, { carrier: 1046.5, ratio: 2.0, modDepth: 190, dur: 0.30, gain: 0.18 });
+      },
+      preview() {
+        this.micOpen();
+        setTimeout(() => this.pulse(), 360);
+        setTimeout(() => this.pulse(), 600);
+        setTimeout(() => this.aiReady(), 860);
+        return 1220;
+      },
+    },
+    C: {
+      name: "Minimalist Pure Sine",
+      note: "Ultra-clean single fifth for mic open, soft breath pulse, pure octave chime when render lands.",
+      viz: () => VIZ.ambient(2),
+      micOpen() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 440, freqEnd: 659.25, dur: 0.09, gain: 0.16 });
+      },
+      pulse() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 440, dur: 0.07, gain: 0.07 });
+      },
+      aiReady() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 523.25, dur: 0.22, gain: 0.15 });
+        tone(ctx, out, { type: "sine", freq: 1046.5, start: 0.07, dur: 0.28, gain: 0.16 });
+      },
+      preview() {
+        this.micOpen();
+        setTimeout(() => this.pulse(), 380);
+        setTimeout(() => this.pulse(), 620);
+        setTimeout(() => this.aiReady(), 880);
+        return 1240;
+      },
+    },
+    D: {
+      name: "Optical Darkroom",
+      note: "Shutter-open click for capture/mic, gentle sonar pulse, crisp glass ding on AI completion.",
+      viz: () => VIZ.ambient(3),
+      micOpen() {
+        const { ctx, out, noise } = ensureAudio();
+        noiseBurst(ctx, out, noise, { dur: 0.015, gain: 0.22, freq: 3200, q: 1.8 });
+        tone(ctx, out, { type: "sine", freq: 660, dur: 0.055, gain: 0.12 });
+      },
+      pulse() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "sine", freq: 587.33, dur: 0.045, gain: 0.08 });
+      },
+      aiReady() {
+        const { ctx, out } = ensureAudio();
+        fmPing(ctx, out, { carrier: 1318.5, ratio: 2.4, modDepth: 220, dur: 0.28, gain: 0.17 });
+      },
+      preview() {
+        this.micOpen();
+        setTimeout(() => this.pulse(), 380);
+        setTimeout(() => this.pulse(), 620);
+        setTimeout(() => this.aiReady(), 880);
+        return 1240;
+      },
+    },
+    E: {
+      name: "Modular Synth Micro-Blips",
+      note: "Dry, tight analog micro-blips — crisp technical feedback with zero reverb wash.",
+      viz: () => VIZ.ambient(4),
+      micOpen() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "triangle", freq: 523.25, dur: 0.04, gain: 0.18 });
+        tone(ctx, out, { type: "triangle", freq: 783.99, start: 0.045, dur: 0.045, gain: 0.18 });
+      },
+      pulse() {
+        const { ctx, out } = ensureAudio();
+        tone(ctx, out, { type: "triangle", freq: 392, dur: 0.03, gain: 0.10 });
+      },
+      aiReady() {
+        const { ctx, out } = ensureAudio();
+        [523.25, 783.99, 1046.5].forEach((f, i) => {
+          tone(ctx, out, { type: "triangle", freq: f, start: i * 0.04, dur: 0.08, gain: 0.17 });
+        });
+      },
+      preview() {
+        this.micOpen();
+        setTimeout(() => this.pulse(), 350);
+        setTimeout(() => this.pulse(), 580);
+        setTimeout(() => this.aiReady(), 840);
+        return 1120;
+      },
+    },
+  };
+
+  const GROUPS = [
+    {
+      num: 1,
+      key: "dwell",
+      title: "Hover / Dwell Charge",
+      slot: "Timed · 0 → 1000 ms",
+      desc: "Shared across every timed hold (button triggers, layer stabilization, SAM point lock, Scale 1.0× reset) — communicates elapsed time.",
+      bank: DWELL_SYNTH,
+    },
+    {
+      num: 2,
+      key: "trigger",
+      title: "Trigger / Activate",
+      slot: "Instant · Dwell Complete",
+      desc: "Fires the instant any 1s button dwell crosses threshold (Scan start, Scale start, Layers open, Target lock) — always the same sound.",
+      bank: TRIGGER_SYNTH,
+    },
+    {
+      num: 3,
+      key: "commit",
+      title: "Commit / Stamp / Complete",
+      slot: "Positive Resolution",
+      desc: "Confirms a completed multi-step action (Stamp placed, Scan captured, Scale confirmed, Layer selected, Trace confirmed).",
+      bank: COMMIT_SYNTH,
+    },
+    {
+      num: 4,
+      key: "cancel",
+      title: "Cancel / Exit / Reset",
+      slot: "Neutral Dismissal",
+      desc: "Plays when backing out or resetting (Layers No-Op close, Trace reject, Scan empty, early dwell abort, Scale 1.0× reset).",
+      bank: CANCEL_SYNTH,
+    },
+    {
+      num: 5,
+      key: "scale",
+      title: "Continuous Distance (Scale)",
+      slot: "Distance-Sensitive · mm",
+      desc: "Maps second-finger radial distance (15–150+ mm → 0.25×–2.5×) continuously to sound, with a tactile landmark notch at 1.00×.",
+      bank: SCALE_SYNTH,
+    },
+    {
+      num: 6,
+      key: "ring",
+      title: "Discrete Distance (Layers Rings)",
+      slot: "Distance-Sensitive · Stops",
+      desc: "Signals crossing concentric radial bands (No-Op → Trace → v3 → v2 → v1 → SKETCH) so layer depth is audible without looking.",
+      bank: RING_SYNTH,
+    },
+    {
+      num: 7,
+      key: "state",
+      title: "Multi-Step & Async States",
+      slot: "Mic Open · Pan · AI Ready",
+      desc: "Audible bookends for ongoing states: voice mic engage, quiet panning/processing pulse, and arrival chime when Gemini or SAM 3.1 returns.",
+      bank: STATE_SYNTH,
+    },
+  ];
+
+  const picks = { 1: "A", 2: "A", 3: "A", 4: "A", 5: "A", 6: "A", 7: "A" };
+  const LETTERS = ["A", "B", "C", "D", "E"];
+
+  /* =========================================================================
+   * 3. Render Soundboard Rows & Audition Animation
+   * ========================================================================= */
+  const rowsEl = document.getElementById("rows");
+  const selCodeEl = document.getElementById("sel-code");
+  const grammarMapEl = document.getElementById("grammar-map");
+  const deskStatusEl = document.getElementById("desk-status");
+
+  function renderRows() {
+    rowsEl.innerHTML = GROUPS.map((g) => {
+      const cards = LETTERS.map((letter) => {
+        const opt = g.bank[letter];
+        const code = `${g.num}${letter}`;
+        const selected = picks[g.num] === letter ? " is-selected" : "";
+        return `
+          <button type="button" class="opt${selected}" data-num="${g.num}" data-letter="${letter}">
+            <div class="opt-top">
+              <span class="opt-code">${code}</span>
+              <span class="play-pill">▶ Play</span>
+            </div>
+            <div class="opt-viz">
+              <svg viewBox="0 0 120 52" preserveAspectRatio="none" aria-hidden="true">${opt.viz()}</svg>
+              <div class="play-bar"></div>
+            </div>
+            <div class="opt-name">${opt.name}</div>
+            <div class="opt-note">${opt.note}</div>
+          </button>
+        `;
+      }).join("");
+
+      return `
+        <article class="group">
+          <div class="group-head">
+            <div class="group-title">
+              <span class="num-badge">${g.num}</span>
+              <h2>${g.title}</h2>
+              <span class="slot-tag">${g.slot}</span>
+            </div>
+            <p class="group-desc">${g.desc}</p>
+          </div>
+          <div class="options">${cards}</div>
+        </article>
+      `;
+    }).join("");
+
+    updateSummary();
+  }
+
+  function updateSummary() {
+    selCodeEl.textContent = GROUPS.map((g) => `${g.num}${picks[g.num]}`).join(" · ");
+    grammarMapEl.innerHTML = GROUPS.map((g) => {
+      const opt = g.bank[picks[g.num]];
+      return `<div><span>${g.num}. ${g.title}</span><strong>${g.num}${picks[g.num]} · ${opt.name}</strong></div>`;
+    }).join("");
+  }
+
+  function animateCardPlay(cardEl, durMs) {
+    cardEl.classList.add("is-playing");
+    const bar = cardEl.querySelector(".play-bar");
+    if (bar) {
+      bar.style.transition = "none";
+      bar.style.width = "0%";
+      void bar.offsetWidth;
+      bar.style.transition = `width ${durMs}ms linear`;
+      bar.style.width = "100%";
+    }
+    setTimeout(() => {
+      cardEl.classList.remove("is-playing");
+      if (bar) {
+        bar.style.transition = "none";
+        bar.style.width = "0%";
+      }
+    }, durMs + 60);
+  }
+
+  function auditionOption(num, letter, cardEl) {
+    const g = GROUPS.find((x) => x.num === num);
+    const opt = g.bank[letter];
+    const durMs = opt.preview ? opt.preview() : opt.play();
+    deskStatusEl.textContent = `Auditioned ${num}${letter} · ${opt.name}`;
+    if (cardEl) animateCardPlay(cardEl, Math.max(180, durMs || 260));
+  }
+
+  rowsEl.addEventListener("click", (e) => {
+    const card = e.target.closest(".opt");
+    if (!card) return;
+    const num = Number(card.dataset.num);
+    const letter = card.dataset.letter;
+    picks[num] = letter;
+    renderRows();
+    const freshCard = rowsEl.querySelector(`.opt[data-num="${num}"][data-letter="${letter}"]`);
+    auditionOption(num, letter, freshCard);
+  });
+
+  /* ---- Master Volume, Presets, Copy Picks ---- */
+  const volInput = document.getElementById("master-vol");
+  volInput.addEventListener("input", () => {
+    masterVol = Number(volInput.value) / 100;
+    if (masterGain && audioCtx) {
+      masterGain.gain.setTargetAtTime(masterVol, audioCtx.currentTime, 0.02);
+    }
+  });
+
+  document.querySelectorAll(".btn-preset").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const codes = btn.dataset.preset.split(",");
+      codes.forEach((c) => {
+        const n = Number(c[0]);
+        const l = c[1];
+        if (picks[n]) picks[n] = l;
+      });
+      renderRows();
+      TRIGGER_SYNTH[picks[2]].play();
+      deskStatusEl.textContent = `Loaded preset: ${btn.textContent}`;
+    });
+  });
+
+  document.getElementById("btn-copy").addEventListener("click", async () => {
+    const text = selCodeEl.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      const b = document.getElementById("btn-copy");
+      b.textContent = "Copied!";
+      setTimeout(() => (b.textContent = "Copy Picks"), 1100);
+    } catch {}
+  });
+
+  /* =========================================================================
+   * 4. Sticky Live Sound Desk Simulators (Uses Your Current Picks 1..7)
+   * ========================================================================= */
+
+  // 4A. Timed Dwell Pad (Press & Hold 1000 ms)
+  const dwellPad = document.getElementById("dwell-pad");
+  const dwellFill = document.getElementById("dwell-fill");
+  const dwellLabel = document.getElementById("dwell-label");
+  const dwellReadout = document.getElementById("dwell-readout");
+  let dwellState = null;
+
+  function stopDwell(aborted) {
+    if (!dwellState) return;
+    cancelAnimationFrame(dwellState.raf);
+    if (dwellState.cont) dwellState.cont.stop();
+    const triggered = dwellState.triggered;
+    dwellState = null;
+    if (aborted && !triggered) {
+      CANCEL_SYNTH[picks[4]].play();
+      dwellLabel.textContent = "Released Early (Cancel)";
+      deskStatusEl.textContent = `Dwell aborted → ${4}${picks[4]}`;
+    }
+    setTimeout(() => {
+      if (!dwellState) {
+        dwellFill.style.width = "0%";
+        dwellReadout.textContent = "0%";
+        dwellPad.classList.remove("is-triggered");
+        dwellLabel.textContent = "Press & Hold 1s to Trigger";
+      }
+    }, triggered ? 550 : 320);
+  }
+
+  dwellPad.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    dwellPad.setPointerCapture(e.pointerId);
+    const synth = DWELL_SYNTH[picks[1]];
+    const startMs = performance.now();
+    const cont = synth.startContinuous ? synth.startContinuous() : null;
+    let lastTickMs = -1000;
+    dwellPad.classList.remove("is-triggered");
+    dwellLabel.textContent = "Charging… Hold Still";
+    deskStatusEl.textContent = `Dwell charging (${1}${picks[1]})…`;
+
+    dwellState = { raf: 0, cont, triggered: false };
+    const tick = (now) => {
+      if (!dwellState) return;
+      const elapsed = now - startMs;
+      const p = Math.min(1, elapsed / 1000);
+      dwellFill.style.width = `${(p * 100).toFixed(1)}%`;
+      dwellReadout.textContent = `${Math.round(p * 100)}%`;
+
+      if (cont) {
+        cont.update(p);
+      } else if (now - lastTickMs >= synth.intervalMs(p)) {
+        lastTickMs = now;
+        synth.step(p);
+      }
+
+      if (p >= 1) {
+        dwellState.triggered = true;
+        if (cont) cont.stop();
+        dwellState.cont = null;
+        dwellPad.classList.add("is-triggered");
+        dwellLabel.textContent = "Triggered! ✓";
+        TRIGGER_SYNTH[picks[2]].play();
+        deskStatusEl.textContent = `Triggered! (${2}${picks[2]})`;
+        return;
+      }
+      dwellState.raf = requestAnimationFrame(tick);
+    };
+    dwellState.raf = requestAnimationFrame(tick);
+  });
+
+  dwellPad.addEventListener("pointerup", () => stopDwell(true));
+  dwellPad.addEventListener("pointercancel", () => stopDwell(true));
+
+  // 4B. Distance-Sensitive Continuous Scale Scrubber
+  const scaleTrack = document.getElementById("scale-track");
+  const scaleThumb = document.getElementById("scale-thumb");
+  const scaleReadout = document.getElementById("scale-readout");
+  let scaleDrag = null;
+
+  function clientXToScale(clientX) {
+    const rect = scaleTrack.getBoundingClientRect();
+    const u = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const scale = 0.25 + u * 2.25; // 0.25x .. 2.50x
+    scaleThumb.style.left = `${(u * 100).toFixed(2)}%`;
+    scaleReadout.textContent = `${scale.toFixed(2)}× (${Math.round(scale * 60)} mm)`;
+    return scale;
+  }
+
+  scaleTrack.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    scaleTrack.setPointerCapture(e.pointerId);
+    const s = clientXToScale(e.clientX);
+    scaleDrag = SCALE_SYNTH[picks[5]].startDrag(s);
+    deskStatusEl.textContent = `Scaling (${5}${picks[5]})…`;
+  });
+
+  scaleTrack.addEventListener("pointermove", (e) => {
+    if (!scaleDrag) return;
+    const s = clientXToScale(e.clientX);
+    scaleDrag.update(s);
+  });
+
+  const endScaleDrag = () => {
+    if (!scaleDrag) return;
+    scaleDrag.stop();
+    scaleDrag = null;
+    COMMIT_SYNTH[picks[3]].play();
+    deskStatusEl.textContent = `Scale confirmed (${3}${picks[3]})`;
+  };
+  scaleTrack.addEventListener("pointerup", endScaleDrag);
+  scaleTrack.addEventListener("pointercancel", endScaleDrag);
+
+  // 4C. Concentric Layers Rings Strip
+  const ringsStrip = document.getElementById("rings-strip");
+  const ringReadout = document.getElementById("ring-readout");
+  let activeRingIdx = 0;
+  let draggingRings = false;
+  const RING_LABELS = ["NO-OP", "TRACE", "v3 PIXEL", "v2 SCAN", "v1 PIXEL", "v0 SKETCH"];
+
+  function selectRing(idx) {
+    if (idx === activeRingIdx) return;
+    activeRingIdx = idx;
+    ringsStrip.querySelectorAll(".ring-stop").forEach((el) => {
+      el.classList.toggle("is-active", Number(el.dataset.idx) === idx);
+    });
+    ringReadout.textContent = RING_LABELS[idx];
+    RING_SYNTH[picks[6]].playStop(idx);
+    deskStatusEl.textContent = `Ring ${RING_LABELS[idx]} (${6}${picks[6]})`;
+  }
+
+  ringsStrip.addEventListener("pointerdown", (e) => {
+    const stopEl = e.target.closest(".ring-stop");
+    if (!stopEl) return;
+    draggingRings = true;
+    const idx = Number(stopEl.dataset.idx);
+    if (idx === activeRingIdx) {
+      RING_SYNTH[picks[6]].playStop(idx);
+    } else {
+      selectRing(idx);
+    }
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!draggingRings) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".ring-stop");
+    if (el) selectRing(Number(el.dataset.idx));
+  });
+
+  window.addEventListener("pointerup", () => {
+    draggingRings = false;
+  });
+
+  ringsStrip.addEventListener("dblclick", (e) => {
+    const stopEl = e.target.closest(".ring-stop");
+    if (!stopEl) return;
+    const idx = Number(stopEl.dataset.idx);
+    if (idx === 0) {
+      CANCEL_SYNTH[picks[4]].play();
+      deskStatusEl.textContent = `Menu closed (No-Op · ${4}${picks[4]})`;
+    } else {
+      COMMIT_SYNTH[picks[3]].play();
+      deskStatusEl.textContent = `Committed ${RING_LABELS[idx]} (${3}${picks[3]})`;
+    }
+  });
+
+  // 4D. End-to-End Multi-Step Workflow Demos
+  const seqReadout = document.getElementById("seq-readout");
+  let seqTimers = [];
+
+  function clearSeq() {
+    seqTimers.forEach((t) => clearTimeout(t));
+    seqTimers = [];
+    document.querySelectorAll(".seq-btn").forEach((b) => b.classList.remove("is-running"));
+  }
+
+  function runSequence(name, btnEl) {
+    clearSeq();
+    btnEl.classList.add("is-running");
+    const dwell = DWELL_SYNTH[picks[1]];
+    const trig = TRIGGER_SYNTH[picks[2]];
+    const commit = COMMIT_SYNTH[picks[3]];
+    const stateS = STATE_SYNTH[picks[7]];
+
+    const at = (ms, label, fn) => {
+      seqTimers.push(setTimeout(() => {
+        seqReadout.textContent = label;
+        deskStatusEl.textContent = label;
+        fn();
+      }, ms));
+    };
+
+    if (name === "stamp") {
+      at(0, "1/3 Dwell 1s…", () => dwell.preview());
+      at(980, "2/3 Trigger!", () => trig.play());
+      at(1180, "3/3 Stamped ✓", () => commit.play());
+      at(1650, "Idle", () => clearSeq());
+    } else if (name === "scan") {
+      at(0, "1/4 Dwell 1s…", () => dwell.preview());
+      at(980, "2/4 Scan Start", () => trig.play());
+      at(1250, "3/4 Panning…", () => stateS.pulse());
+      at(1580, "3/4 Panning…", () => stateS.pulse());
+      at(1950, "4/4 Captured ✓", () => commit.play());
+      at(2450, "Idle", () => clearSeq());
+    } else if (name === "render") {
+      at(0, "1/4 Dwell 1s…", () => dwell.preview());
+      at(980, "2/4 Mic Open…", () => stateS.micOpen());
+      at(1500, "3/4 Rendering AI…", () => stateS.pulse());
+      at(1850, "3/4 Rendering AI…", () => stateS.pulse());
+      at(2250, "4/4 Pixel Art Ready ✓", () => stateS.aiReady());
+      at(2750, "Idle", () => clearSeq());
+    } else if (name === "segment") {
+      at(0, "1/4 Render Mic Open…", () => stateS.micOpen());
+      at(420, "2/4 Point Stabilizing…", () => dwell.preview());
+      at(1400, "3/4 Target Locked!", () => trig.play());
+      at(1800, "4/4 SAM 3.1 Done ✓", () => stateS.aiReady());
+      at(2350, "Idle", () => clearSeq());
+    }
+  }
+
+  document.querySelectorAll(".seq-btn").forEach((btn) => {
+    btn.addEventListener("click", () => runSequence(btn.dataset.seq, btn));
+  });
+
+  renderRows();
+})();
+</script>
+</body>
+</html>

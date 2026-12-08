@@ -48,9 +48,8 @@ export type CalibrationControllerCallbacks = {
   getCameraIdentity: () => CameraIdentity;
 };
 
-const MIN_SOLVE_VIEWS = 6;
-const MIN_SOLVE_TILTED = 3;
-const TARGET_TOTAL_VIEWS = CALIBRATION_TARGETS.length; // 12
+const MIN_SOLVE_VIEWS = 3;
+const SUGGESTED_VIEWS = CALIBRATION_TARGETS.length; // 12 (suggested, no upper limit)
 const CAPTURE_COOLDOWN_MS = 650;
 
 export class CalibrationController {
@@ -58,6 +57,7 @@ export class CalibrationController {
   private readonly hudEl: HTMLElement;
   private readonly camNameEl: HTMLElement;
   private readonly countEl: HTMLElement;
+  private readonly captureBtn: HTMLButtonElement;
   private readonly undoBtn: HTMLButtonElement;
   private readonly solveBtn: HTMLButtonElement;
   private readonly clearSavedBtn: HTMLButtonElement;
@@ -76,6 +76,7 @@ export class CalibrationController {
   private readonly resultMetricsEl: HTMLElement;
   private readonly resultNoteEl: HTMLElement;
   private readonly doneBtn: HTMLButtonElement;
+  private readonly moreBtn: HTMLButtonElement;
   private readonly retryBtn: HTMLButtonElement;
   private readonly discardBtn: HTMLButtonElement;
 
@@ -100,6 +101,7 @@ export class CalibrationController {
   private bootstrapSolvedAtCount = 0;
   private lastFrameW = 1280;
   private lastFrameH = 720;
+  private lastCompleteMatch: CardJunctionMatchResult | null = null;
   private errorMessage: string | null = null;
   private currentSavedStatus: StoredCameraCalibration | null = null;
 
@@ -110,6 +112,7 @@ export class CalibrationController {
     this.hudEl = $("calibHud");
     this.camNameEl = $("calibCamName");
     this.countEl = $("calibCount");
+    this.captureBtn = $<HTMLButtonElement>("calibCapture");
     this.undoBtn = $<HTMLButtonElement>("calibUndo");
     this.solveBtn = $<HTMLButtonElement>("calibSolve");
     this.clearSavedBtn = $<HTMLButtonElement>("calibClearSaved");
@@ -133,6 +136,7 @@ export class CalibrationController {
     this.resultMetricsEl = $("calibResultMetrics");
     this.resultNoteEl = $("calibResultNote");
     this.doneBtn = $<HTMLButtonElement>("calibDoneBtn");
+    this.moreBtn = $<HTMLButtonElement>("calibMoreBtn");
     this.retryBtn = $<HTMLButtonElement>("calibRetryBtn");
     this.discardBtn = $<HTMLButtonElement>("calibDiscardBtn");
 
@@ -183,14 +187,25 @@ export class CalibrationController {
       }
     });
 
+    this.captureBtn.addEventListener("click", () => this.captureManualShot());
     this.undoBtn.addEventListener("click", () => this.undoLastView());
     this.solveBtn.addEventListener("click", () => this.solveAndSave());
     this.clearSavedBtn.addEventListener("click", () => this.clearSavedForCurrentCamera());
     this.cancelBtn.addEventListener("click", () => this.exit(false));
 
     this.doneBtn.addEventListener("click", () => this.exit(true));
+    this.moreBtn.addEventListener("click", () => this.resumeCapturingMore());
     this.retryBtn.addEventListener("click", () => this.resetSession(true));
     this.discardBtn.addEventListener("click", () => this.discardAndRevert());
+
+    window.addEventListener("keydown", (e) => {
+      if (!this.active || this.solvedResult) return;
+      if (e.code !== "Space" || e.repeat) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      this.captureManualShot();
+    });
   }
 
   async enter(): Promise<void> {
@@ -240,6 +255,7 @@ export class CalibrationController {
     this.solvedResult = null;
     this.errorMessage = null;
     this.lastCaptureAt = 0;
+    this.lastCompleteMatch = null;
     this.flashUntilMs = 0;
     this.flashQuad = null;
     this.bootstrapCamera = undefined;
@@ -303,10 +319,59 @@ export class CalibrationController {
     return null;
   }
 
+  private resumeCapturingMore(): void {
+    this.solvedResult = null;
+    this.errorMessage = null;
+    this.resultCardEl.hidden = true;
+    this.stability.reset();
+    this.syncHudDom(this.lastCompleteMatch, 0, "Keep capturing extra shots, then click Solve & Save");
+  }
+
+  private captureManualShot(): void {
+    if (!this.active || this.solvedResult) return;
+    const match = this.lastCompleteMatch;
+    if (!match || !match.complete) {
+      this.syncHudDom(match, 0, "Show all border points clearly to capture a shot");
+      return;
+    }
+    const world: Pt2[] = [];
+    const image: Pt2[] = [];
+    for (const item of match.items) {
+      if (!item.raw) return;
+      world.push([item.junction.wx, item.junction.wy]);
+      image.push([item.raw[0], item.raw[1]]);
+    }
+    if (world.length !== match.expectedCount) return;
+
+    const nowMs = performance.now();
+    const nextTarget = this.getNextTargetSlot();
+    const slot = pickMatchingTargetSlot(toDisplayPose(match.pose), this.completedSlots, nextTarget);
+    const view: CalibrationView = {
+      id: this.nextViewId++,
+      markerId: match.markerId,
+      targetSlotId: slot?.id ?? null,
+      world,
+      image,
+      pose: match.pose,
+      averagedFrames: 1,
+    };
+    this.views.push(view);
+    if (slot) this.completedSlots.add(slot.id);
+    this.lastCaptureAt = nowMs;
+    this.flashUntilMs = nowMs + 340;
+    this.flashQuad = match.pose.corners;
+    this.errorMessage = null;
+    this.stability.reset();
+    this.maybeUpdateBootstrap();
+    this.syncHudDom(
+      match,
+      0,
+      slot ? `Captured: ${slot.label}! (${this.views.length} total)` : `Captured view #${this.views.length}!`,
+    );
+  }
+
   private canSolveNow(): boolean {
-    if (this.views.length < MIN_SOLVE_VIEWS) return false;
-    const tilt = computeTiltDiversity(this.views);
-    return tilt.tiltedCount >= MIN_SOLVE_TILTED;
+    return this.views.length >= MIN_SOLVE_VIEWS;
   }
 
   private maybeUpdateBootstrap(): void {
@@ -407,10 +472,16 @@ export class CalibrationController {
     this.lastFrameW = frameW;
     this.lastFrameH = frameH;
 
-    if (overlayCanvas.width !== frameW || overlayCanvas.height !== frameH) {
-      overlayCanvas.width = frameW;
-      overlayCanvas.height = frameH;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const cssW = overlayCanvas.clientWidth || frameW;
+    const cssH = overlayCanvas.clientHeight || frameH;
+    const backingW = Math.max(frameW, Math.round(cssW * dpr));
+    const backingH = Math.max(frameH, Math.round(cssH * dpr));
+    if (overlayCanvas.width !== backingW || overlayCanvas.height !== backingH) {
+      overlayCanvas.width = backingW;
+      overlayCanvas.height = backingH;
     }
+    ctx.setTransform(backingW / frameW, 0, 0, backingH / frameH, 0, 0);
 
     // 1. Draw raw live video frame mirrored horizontally for natural human hand-eye alignment.
     //    (Solver & matched saddle coordinates remain in raw unmirrored sensor space.)
@@ -439,6 +510,8 @@ export class CalibrationController {
       }
     }
 
+    this.lastCompleteMatch = bestMatch?.complete ? bestMatch : null;
+
     const nextTarget = this.getNextTargetSlot();
     let holdProgress = 0;
     let statusHint = "Show a flat card to the camera";
@@ -461,11 +534,16 @@ export class CalibrationController {
       } else {
         const displayPose = toDisplayPose(bestMatch.pose);
         const matchedSlot = pickMatchingTargetSlot(displayPose, this.completedSlots, nextTarget);
-        const novel = isPoseNovel(bestMatch.pose, this.views);
+        // While working through the 12 suggested targets, avoid duplicating prior shots automatically;
+        // once 12+ shots or all suggested targets are done, only guard against back-to-back stillness
+        // so the user can take unlimited extra shots anywhere in the frame (and Space/Capture Shot works anytime).
+        const noveltyPool =
+          nextTarget === null || this.views.length >= SUGGESTED_VIEWS ? this.views.slice(-1) : this.views;
+        const novel = isPoseNovel(bestMatch.pose, noveltyPool);
         if (!novel && !matchedSlot) {
           this.stability.reset();
           cardState = "duplicate";
-          statusHint = "Too close to a saved view — move or tilt card more";
+          statusHint = "Move/tilt for auto-shot, or press Space / Capture Shot";
         } else {
           const gate = this.stability.update(bestMatch, nowMs);
           holdProgress = gate.progress;
@@ -487,22 +565,17 @@ export class CalibrationController {
             this.flashUntilMs = nowMs + 340;
             this.flashQuad = gate.ready.pose.corners;
             cardState = "captured";
-            statusHint = slot ? `Captured: ${slot.label}!` : `Captured view #${this.views.length}!`;
+            statusHint = slot
+              ? `Captured: ${slot.label}! (${this.views.length} total)`
+              : `Captured view #${this.views.length}!`;
 
             this.maybeUpdateBootstrap();
-
-            // Auto-solve once all 12 guided targets are done (or 12+ diverse views with sufficient tilt).
-            const allTargetsDone = this.completedSlots.size >= TARGET_TOTAL_VIEWS;
-            const enoughExtra = this.views.length >= TARGET_TOTAL_VIEWS && this.canSolveNow();
-            if (allTargetsDone || enoughExtra) {
-              this.solveAndSave();
-            }
           } else if (holdProgress > 0.05) {
             cardState = "holding";
             statusHint = `Hold still… ${Math.round(holdProgress * 100)}%`;
           } else {
             cardState = "settling";
-            statusHint = "Hold card steady to lock";
+            statusHint = "Hold card steady to lock (or press Space)";
           }
         }
       }
@@ -524,7 +597,7 @@ export class CalibrationController {
 
     // 5. Draw live card quad, per-junction dots, stability ring & floating status pill.
     if (bestMatch) {
-      this.drawLiveCardOverlay(ctx, frameW, bestMatch, cardState, holdProgress, statusHint);
+      this.drawLiveCardOverlay(ctx, frameW, frameH, bestMatch, cardState, holdProgress, statusHint);
     }
 
     // 6. Draw brief shutter flash on newly captured quad.
@@ -701,6 +774,7 @@ export class CalibrationController {
   private drawLiveCardOverlay(
     ctx: CanvasRenderingContext2D,
     frameW: number,
+    frameH: number,
     match: CardJunctionMatchResult,
     state: "none" | "incomplete" | "duplicate" | "settling" | "holding" | "captured",
     holdProgress: number,
@@ -787,8 +861,8 @@ export class CalibrationController {
     const tw = Math.max(ctx.measureText(pillText).width, ctx.measureText(hint).width * 0.92);
     const pw = tw + 16;
     const ph = 34;
-    const px = Math.max(8, Math.min(ctx.canvas.width - pw - 8, cx - pw * 0.5));
-    const py = topY > ph + 16 ? topY - ph - 10 : Math.min(ctx.canvas.height - ph - 8, cy + 36);
+    const px = Math.max(8, Math.min(frameW - pw - 8, cx - pw * 0.5));
+    const py = topY > ph + 16 ? topY - ph - 10 : Math.min(frameH - ph - 8, cy + 36);
 
     ctx.fillStyle = "rgba(10, 12, 16, 0.86)";
     ctx.fillRect(px, py, pw, ph);
@@ -809,10 +883,12 @@ export class CalibrationController {
   private syncHudDom(match: CardJunctionMatchResult | null, holdProgress: number, statusHint: string): void {
     const camId = this.cb.getCameraIdentity();
     this.camNameEl.textContent = `${camId.label || "Webcam"} · ${this.lastFrameW}×${this.lastFrameH}`;
-    this.countEl.textContent = `${this.views.length} / ${TARGET_TOTAL_VIEWS}`;
+    this.countEl.textContent = `${this.views.length} / ${SUGGESTED_VIEWS}+`;
 
+    this.captureBtn.disabled = Boolean(this.solvedResult) || !Boolean(match?.complete);
     this.undoBtn.disabled = this.views.length === 0 || Boolean(this.solvedResult);
     this.solveBtn.disabled = !this.canSolveNow() || Boolean(this.solvedResult);
+    this.solveBtn.textContent = this.views.length > 0 ? `Solve & Save (${this.views.length})` : "Solve & Save";
     this.clearSavedBtn.disabled = !this.currentSavedStatus;
 
     const nextTarget = this.getNextTargetSlot();
@@ -820,12 +896,16 @@ export class CalibrationController {
       this.stepLabelEl.textContent = "CALIBRATED";
       this.instructionEl.textContent = `Solved (${this.solvedResult.rmsError.toFixed(3)} px RMS) & saved for this webcam.`;
     } else if (nextTarget) {
-      const stepNum = Math.min(TARGET_TOTAL_VIEWS, this.completedSlots.size + 1);
-      this.stepLabelEl.textContent = `STEP ${stepNum}/${TARGET_TOTAL_VIEWS} · ${nextTarget.label}`;
-      this.instructionEl.textContent = nextTarget.instruction;
+      const stepNum = Math.min(SUGGESTED_VIEWS, this.completedSlots.size + 1);
+      this.stepLabelEl.textContent = `STEP ${stepNum}/${SUGGESTED_VIEWS} (SUGGESTED) · ${nextTarget.label}`;
+      this.instructionEl.textContent =
+        this.views.length >= SUGGESTED_VIEWS
+          ? `${nextTarget.instruction} — or click Solve & Save anytime.`
+          : nextTarget.instruction;
     } else {
-      this.stepLabelEl.textContent = "READY";
-      this.instructionEl.textContent = "All targets covered — click Solve & Save.";
+      this.stepLabelEl.textContent = `READY · ${this.views.length} SHOTS (FREE CAPTURE)`;
+      this.instructionEl.textContent =
+        "Suggested 12 views covered — keep capturing as many extra shots as you want, then click Solve & Save.";
     }
 
     // Update 3x3 coverage mini-grid (mirrored display space).

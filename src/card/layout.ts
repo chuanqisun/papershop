@@ -7,7 +7,7 @@
  *   Top-left ink swatch: tangent to SAFE_X & SAFE_Y (cx=4.34, cy=4.34, r=0.78)
  *   Bottom tray buttons (5x): equal gapless 3.75 x 3.75c (14.1 x 14.1 mm) square targets centered
  *     on the 5 icons (icons touch L/R/B quiet zones; 0.875c L/B/R button padding bleeds into quiet zones)
- *   Drawable canvas: flush to L/R quiet zones (3.5..20.5c), 4 mm gap below top circle, 6 mm gap above buttons
+ *   Drawable canvas: flush to L/R quiet zones (3.5..20.5c), 2 mm gap below top circle, 6 mm gap above buttons
  */
 
 import type { ResolvedCamera } from "../cv/tracker.ts";
@@ -77,8 +77,8 @@ const TOP_BAR_BOT = SY + 2 * SWATCH_R + BTN_SW; // 5.18
 const BTN_TRAY_X0 = SX - BTN_PAD;               // 2.625 (0.625c clear of left marker edge)
 const BOT_TRAY_TOP = SY2 - ICON_VIS - BTN_PAD;  // 25.625 (bottom = 29.375, 0.625c clear of bottom marker)
 
-// True drawable area gaps (matching docs/08-card-exp.html): flush L/R, 4 mm top gap, 6 mm bottom gap to top of buttons
-const GAP_TOP_CELLS = 4.0 / CARD_CELL_MM_4UP;    // 1.0630c (4.0 mm)
+// True drawable area gaps (matching docs/08-card-exp.html): flush L/R, 2 mm top gap, 6 mm bottom gap to top of buttons
+const GAP_TOP_CELLS = 2.0 / CARD_CELL_MM_4UP;    // 0.5315c (2.0 mm)
 const GAP_BOTTOM_CELLS = 6.0 / CARD_CELL_MM_4UP; // 1.5945c (6.0 mm)
 
 /** Top-left pen-fill circle used to sample the card's ink color (outer stroke tangent to SAFE_X & SAFE_Y). */
@@ -97,12 +97,12 @@ export const CARD_PAPER_REF = {
   h: 1.5,
 } as const;
 
-/** Inner drawing canvas bounds in marker cell units (flush L/R to quiet zones, 4 mm top gap, 6 mm bottom gap). */
+/** Inner drawing canvas bounds in marker cell units (flush L/R to quiet zones, 2 mm top gap, 6 mm bottom gap). */
 export const CARD_CANVAS = {
   x: SX,                                                              // 3.5000 (flush left quiet zone)
-  y: TOP_BAR_BOT + GAP_TOP_CELLS,                                     // 6.2430 (4.0 mm below swatch)
+  y: TOP_BAR_BOT + GAP_TOP_CELLS,                                     // 5.7115 (2.0 mm below swatch)
   w: CARD_GRID.SAFE_W,                                                // 17.0000 (63.97 mm)
-  h: BOT_TRAY_TOP - TOP_BAR_BOT - GAP_TOP_CELLS - GAP_BOTTOM_CELLS,   // 17.7875 (66.93 mm)
+  h: BOT_TRAY_TOP - TOP_BAR_BOT - GAP_TOP_CELLS - GAP_BOTTOM_CELLS,   // 18.3190 (68.93 mm)
 } as const;
 
 /** Capture viewfinder window in marker cell units (aligned with the true drawable area). */
