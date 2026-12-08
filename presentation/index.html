@@ -1028,9 +1028,30 @@
       align-items: center;
       gap: 0.6rem;
     }
-    .slide-15 .photo-col img {
-      max-height: 50vh;
+    .slide-15 .photo-stack {
+      position: relative;
+      width: 100%;
+      height: min(50vh, 430px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .slide-15 .photo-stack img {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      max-height: 100%;
+      max-width: 100%;
       width: auto;
+      height: auto;
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+      transition: opacity 480ms var(--ease-out), transform 480ms var(--ease-out);
+      pointer-events: none;
+    }
+    .slide-15 .photo-stack img.is-shown {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
     }
 
     /* Slide 16: Programmability v4 -> v5 + lofi-pop.gif */
@@ -1958,12 +1979,20 @@
             </div>
           </div>
           <div class="photo-col">
-            <img src="assets/iterations/v4-compressed.webp" alt="v4 borderless card removing all inner divider lines" loading="lazy" />
-            <span class="iter-label"><span class="strong">v4</span> <span>zero inner borders</span></span>
+            <div class="photo-stack" id="optPhotoA">
+              <img data-opt-img="v1" class="is-shown" src="assets/iterations/v1-compressed.webp" alt="v1 marker sheet with wide outer padding" loading="lazy" />
+              <img data-opt-img="v3" src="assets/iterations/v2-in-use-compressed.webp" alt="v2 card in use with framed boxes" loading="lazy" />
+              <img data-opt-img="v4" src="assets/iterations/v4-compressed.webp" alt="v4 borderless card removing all inner divider lines" loading="lazy" />
+            </div>
+            <span class="iter-label" id="optCapA"><span class="strong">v1</span> <span>wide outer margin</span></span>
           </div>
           <div class="photo-col">
-            <img src="assets/iterations/v4-in-use-compressed.webp" alt="v4 card in use showing Sakura sketch and filled ink swatch" loading="lazy" />
-            <span class="iter-label"><span class="strong">v4 in use</span> <span>open drawing field</span></span>
+            <div class="photo-stack" id="optPhotoB">
+              <img data-opt-img="v1" class="is-shown" src="assets/iterations/v1-in-use-compressed.webp" alt="v1 marker sheet in use with portrait drawing" loading="lazy" />
+              <img data-opt-img="v3" src="assets/iterations/v3-compressed.webp" alt="v3 card with 9.8 mm boxed toolbar buttons" loading="lazy" />
+              <img data-opt-img="v4" src="assets/iterations/v4-in-use-compressed.webp" alt="v4 card in use showing Sakura sketch and open drawing field" loading="lazy" />
+            </div>
+            <span class="iter-label" id="optCapB"><span class="strong">v1 in use</span> <span>no card buttons yet</span></span>
           </div>
         </div>
       </div>
@@ -2623,12 +2652,35 @@
         optRaf = requestAnimationFrame(stepAnim);
       }
 
+      const OPT_CAPS = {
+        v1: {
+          a: '<span class="strong">v1</span> <span>padded sheet</span>',
+          b: '<span class="strong">v1 in use</span> <span>marker border only</span>',
+        },
+        v3: {
+          a: '<span class="strong">v2 in use</span> <span>framed boxes</span>',
+          b: '<span class="strong">v3</span> <span>9.8 mm boxed toolbar</span>',
+        },
+        v4: {
+          a: '<span class="strong">v4</span> <span>zero inner borders</span>',
+          b: '<span class="strong">v4 in use</span> <span>open drawing field</span>',
+        },
+      };
+
       function syncOptStep(step, instant = false) {
         const idx = Math.max(0, Math.min(OPT_ORDER.length - 1, step));
         const key = OPT_ORDER[idx];
         document.querySelectorAll("[data-opt-step]").forEach((b) =>
           b.classList.toggle("is-on", Number(b.dataset.optStep) === idx)
         );
+        document.querySelectorAll("[data-opt-img]").forEach((img) =>
+          img.classList.toggle("is-shown", img.dataset.optImg === key)
+        );
+        const capA = document.getElementById("optCapA");
+        const capB = document.getElementById("optCapB");
+        if (capA && OPT_CAPS[key]) capA.innerHTML = OPT_CAPS[key].a;
+        if (capB && OPT_CAPS[key]) capB.innerHTML = OPT_CAPS[key].b;
+
         const shouldInstant = instant || optRenderedKey === null;
         optRenderedKey = key;
         applyOptStage(key, shouldInstant);
