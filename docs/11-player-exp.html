@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Vinyl YouTube Player</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0d0e11;
+        --deck: #16181d;
+        --deck-edge: #272b33;
+        --fg: #f3f4f6;
+        --muted: #8a92a0;
+        --ok: #4ade80;
+        --warn: #fbbf24;
+        --err: #f87171;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        padding: 24px 16px;
+        background: radial-gradient(circle at 50% 25%, #171a21 0%, var(--bg) 68%);
+        color: var(--fg);
+        font: 13px/1.45 system-ui, -apple-system, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .player-wrap {
+        width: 100%;
+        max-width: 520px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      /* ---- Turntable Deck ---- */
+      .deck {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        background: linear-gradient(160deg, #1c1f26 0%, var(--deck) 55%, #121419 100%);
+        border: 1px solid var(--deck-edge);
+        border-radius: 18px;
+        box-shadow:
+          0 24px 60px rgba(0, 0, 0, 0.55),
+          inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        user-select: none;
+      }
+
+      /* Keep the YouTube iframe in-viewport with real dimensions behind the opaque deck
+         so browsers never throttle or block muted autoplay. */
+      .yt-engine {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        opacity: 0.001;
+        pointer-events: none;
+      }
+
+      .yt-engine iframe,
+      #ytPlayer {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        pointer-events: none;
+      }
+
+      .deck-surface {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        container-type: inline-size;
+        background: linear-gradient(160deg, #1c1f26 0%, var(--deck) 55%, #121419 100%);
+        display: grid;
+        place-items: center;
+      }
+
+      /* Top minimal status HUD */
+      .deck-hud {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        right: 14px;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        pointer-events: none;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 9px;
+        border-radius: 999px;
+        background: rgba(10, 11, 14, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(6px);
+        font: 600 10px/1 ui-monospace, monospace;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #e5e7eb;
+      }
+
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      .dot.playing { background: var(--ok); }
+      .dot.buffering { background: var(--warn); }
+      .dot.error { background: var(--err); }
+
+      .unmute-pill {
+        pointer-events: auto;
+        cursor: pointer;
+        border-color: rgba(255, 255, 255, 0.5);
+        color: #fff;
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .unmute-pill:hover {
+        background: #fff;
+        color: #000;
+        border-color: #fff;
+      }
+
+      .unmute-pill[hidden] {
+        display: none;
+      }
+
+      /* ---- Recessed Platter + Picture-Disc Vinyl ---- */
+      .platter {
+        position: relative;
+        width: 78%;
+        aspect-ratio: 1 / 1;
+        border-radius: 50%;
+        padding: 8px;
+        background: radial-gradient(circle, #0b0c0e 60%, #242830 100%);
+        box-shadow:
+          inset 0 2px 10px rgba(0, 0, 0, 0.9),
+          0 10px 30px rgba(0, 0, 0, 0.6),
+          0 0 0 1px rgba(255, 255, 255, 0.06);
+        cursor: pointer;
+      }
+
+      /* Rotating vinyl disc */
+      .vinyl {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        overflow: hidden;
+        background: #0d0e10;
+        border: 3px solid #0b0c0e;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+        will-change: transform;
+      }
+
+      .vinyl-cover {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        filter: saturate(0.95) contrast(1.04);
+      }
+
+      /* Fine pressed vinyl micro-grooves over the cover image */
+      .vinyl-grooves {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        pointer-events: none;
+        background:
+          /* Subtle dark outer lead-in bevel */
+          radial-gradient(
+            circle,
+            transparent 0 18%,
+            rgba(0, 0, 0, 0.36) 18% 18.6%,
+            transparent 18.6% 24%,
+            rgba(0, 0, 0, 0.28) 24% 24.7%,
+            transparent 24.7% 95.5%,
+            rgba(0, 0, 0, 0.55) 95.5% 100%
+          ),
+          /* Concentric track grooves */
+          repeating-radial-gradient(
+            circle at center,
+            rgba(0, 0, 0, 0.19) 0px,
+            rgba(0, 0, 0, 0.19) 1px,
+            rgba(255, 255, 255, 0.04) 1px,
+            transparent 2.4px,
+            transparent 4px
+          );
+      }
+
+      /* Minimal center label collar + spindle hole */
+      .vinyl-center {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 24%;
+        height: 24%;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+        display: grid;
+        place-items: center;
+      }
+
+      /* Subtle orientation mark near label so spin speed is effortlessly readable */
+      .vinyl-center::before {
+        content: "";
+        position: absolute;
+        top: 6px;
+        left: 50%;
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        transform: translateX(-50%);
+        background: rgba(255, 255, 255, 0.7);
+        box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+      }
+
+      .spindle {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 38% 35%, #d1d5db 0%, #525866 48%, #15171c 100%);
+        border: 2px solid #090a0c;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      }
+
+      /* Stationary anisotropic vinyl gloss (does NOT rotate with the disc!) */
+      .platter-sheen {
+        position: absolute;
+        inset: 8px;
+        border-radius: 50%;
+        pointer-events: none;
+        background: conic-gradient(
+          from 25deg,
+          rgba(255, 255, 255, 0.16) 0deg,
+          transparent 34deg,
+          transparent 148deg,
+          rgba(255, 255, 255, 0.13) 182deg,
+          transparent 218deg,
+          transparent 332deg,
+          rgba(255, 255, 255, 0.16) 360deg
+        );
+        mix-blend-mode: screen;
+      }
+
+      /* ---- Minimalist Tonearm ---- */
+      .tonearm-pivot {
+        position: absolute;
+        top: 13%;
+        right: 8.5%;
+        width: 34px;
+        height: 34px;
+        z-index: 4;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #4b5260 0%, #1d2027 65%, #0c0d10 100%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65);
+        pointer-events: none;
+      }
+
+      .tonearm {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 4px;
+        height: 37cqw;
+        margin-left: -2px;
+        transform-origin: 2px 0;
+        transform: rotate(0deg);
+        transition: transform 0.65s cubic-bezier(0.25, 0.85, 0.3, 1);
+        background: linear-gradient(90deg, #9ca3af, #e5e7eb 45%, #6b7280);
+        border-radius: 2px;
+        box-shadow: -3px 6px 10px rgba(0, 0, 0, 0.55);
+      }
+
+      /* Counterweight behind pivot */
+      .tonearm::before {
+        content: "";
+        position: absolute;
+        top: -20px;
+        left: -4px;
+        width: 12px;
+        height: 16px;
+        border-radius: 3px;
+        background: linear-gradient(90deg, #4b5563, #9ca3af 50%, #374151);
+      }
+
+      /* Angled headshell & stylus */
+      .tonearm::after {
+        content: "";
+        position: absolute;
+        bottom: -14px;
+        left: -4px;
+        width: 12px;
+        height: 22px;
+        border-radius: 2px;
+        background: #111317;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        transform: rotate(18deg);
+        transform-origin: top center;
+      }
+
+      /* RPM readout badge at bottom-right of deck */
+      .rpm-badge {
+        position: absolute;
+        bottom: 14px;
+        right: 14px;
+        z-index: 4;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: rgba(10, 11, 14, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font: 600 10px/1 ui-monospace, monospace;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .rpm-badge:hover {
+        color: var(--fg);
+        border-color: rgba(255, 255, 255, 0.4);
+      }
+
+      /* ---- Minimal Meta + Controls ---- */
+      .meta {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .track-line {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .track-title {
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .track-time {
+        font: 11px/1 ui-monospace, monospace;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+
+      .track-author {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .progress-hit {
+        height: 14px;
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+      }
+
+      .progress-track {
+        width: 100%;
+        height: 3px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.14);
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        width: 0%;
+        height: 100%;
+        background: #fff;
+        transition: width 160ms linear;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      button,
+      input[type="text"],
+      .file-btn {
+        appearance: none;
+        background: var(--deck);
+        color: var(--fg);
+        border: 1px solid var(--deck-edge);
+        border-radius: 6px;
+        padding: 6px 10px;
+        font: 12px/1.2 ui-monospace, monospace;
+      }
+
+      button,
+      .file-btn {
+        cursor: pointer;
+      }
+
+      button:hover,
+      .file-btn:hover {
+        border-color: rgba(255, 255, 255, 0.45);
+        background: #20242c;
+      }
+
+      button.active {
+        background: #fff;
+        color: #000;
+        border-color: #fff;
+        font-weight: 700;
+      }
+
+      .file-btn input {
+        display: none;
+      }
+
+      .spacer {
+        flex: 1;
+      }
+
+      .url-row {
+        display: flex;
+        gap: 6px;
+      }
+
+      input[type="text"] {
+        flex: 1;
+        min-width: 0;
+        background: #101216;
+      }
+
+      input[type="text"]:focus {
+        outline: none;
+        border-color: rgba(255, 255, 255, 0.5);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="player-wrap">
+      <section class="deck" aria-label="Vinyl turntable player">
+        <div class="yt-engine" aria-hidden="true">
+          <div id="ytPlayer"></div>
+        </div>
+
+        <div class="deck-surface">
+          <div class="deck-hud">
+            <span class="pill">
+              <span class="dot buffering" id="stateDot"></span>
+              <span id="stateText">BOOTING</span>
+            </span>
+            <button class="pill unmute-pill" id="unmuteBtn" type="button">SOUND OFF · UNMUTE</button>
+          </div>
+
+          <div class="platter" id="platter" title="Click vinyl to unmute or play/pause">
+            <div class="vinyl" id="vinyl">
+              <img class="vinyl-cover" id="vinylCover" alt="" />
+              <div class="vinyl-grooves" aria-hidden="true"></div>
+              <div class="vinyl-center" aria-hidden="true">
+                <div class="spindle"></div>
+              </div>
+            </div>
+            <div class="platter-sheen" aria-hidden="true"></div>
+          </div>
+
+          <div class="tonearm-pivot" aria-hidden="true">
+            <div class="tonearm" id="tonearm"></div>
+          </div>
+
+          <button class="rpm-badge" id="rpmBtn" type="button" title="Toggle turntable speed (33⅓ / 45 RPM)">
+            33⅓ RPM
+          </button>
+        </div>
+      </section>
+
+      <section class="meta">
+        <div class="track-line">
+          <span class="track-title" id="trackTitle">lofi hip hop mix 📚 beats to relax/study to (Part 1)</span>
+          <span class="track-time" id="trackTime">0:00 / 0:00</span>
+        </div>
+        <div class="track-author" id="trackAuthor">Lofi Girl</div>
+        <div class="progress-hit" id="progressHit" title="Click to seek">
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="controls">
+        <button type="button" class="preset-btn active" data-index="0">1. Lofi Girl</button>
+        <button type="button" class="preset-btn" data-index="1">2. Windy Puppy</button>
+        <span class="spacer"></span>
+        <button id="btnPlay" type="button">Pause</button>
+        <button id="btnMute" type="button">Unmute</button>
+        <label class="file-btn" title="Replace vinyl cover with a local image">
+          Cover…
+          <input id="coverFile" type="file" accept="image/*" />
+        </label>
+      </section>
+
+      <div class="url-row">
+        <input id="customUrl" type="text" placeholder="Paste YouTube URL or 11-char ID…" />
+        <button id="loadCustom" type="button">Play</button>
+      </div>
+    </main>
+
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+
+      const PLAYLIST = [
+        {
+          id: "CFGLoQIhmow",
+          title: "lofi hip hop mix 📚 beats to relax/study to (Part 1)",
+          author: "Lofi Girl",
+        },
+        {
+          id: "DLt2yA1G19Y",
+          title: "windy puppy",
+          author: "kxijo",
+        },
+      ];
+
+      const RPM_PRESETS = [
+        { rpm: 100 / 3, label: "33⅓ RPM" }, // 200 deg/sec (1.80s per revolution)
+        { rpm: 45, label: "45 RPM" },       // 270 deg/sec (1.33s per revolution)
+      ];
+
+      const state = {
+        index: 0,
+        player: null,
+        ready: false,
+        muted: true,
+        wantedPlaying: true,
+        isPlaying: false,
+        rpmIdx: 0,
+        angleDeg: 0,
+        velDegPerSec: 0,
+        progress: 0,
+        customCoverUrl: null,
+        lastNudgeAt: 0,
+        lastError: null,
+      };
+
+      const vinyl = $("vinyl");
+      const vinylCover = $("vinylCover");
+      const tonearm = $("tonearm");
+      const stateDot = $("stateDot");
+      const stateText = $("stateText");
+      const unmuteBtn = $("unmuteBtn");
+      const rpmBtn = $("rpmBtn");
+      const trackTitle = $("trackTitle");
+      const trackAuthor = $("trackAuthor");
+      const trackTime = $("trackTime");
+      const progressFill = $("progressFill");
+      const btnPlay = $("btnPlay");
+      const btnMute = $("btnMute");
+
+      const currentTrack = () => PLAYLIST[state.index];
+
+      function fmtTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return "0:00";
+        sec = Math.floor(sec);
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        return h
+          ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+          : `${m}:${String(s).padStart(2, "0")}`;
+      }
+
+      function parseYouTubeId(input) {
+        const s = input.trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+        try {
+          const u = new URL(s);
+          if (u.hostname.includes("youtu.be")) return u.pathname.slice(1, 12) || null;
+          if (u.searchParams.get("v")) return u.searchParams.get("v").slice(0, 11);
+          const m = u.pathname.match(/\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{11})/);
+          if (m) return m[1];
+        } catch {}
+        return null;
+      }
+
+      function setCoverFor(videoId) {
+        if (state.customCoverUrl) {
+          vinylCover.src = state.customCoverUrl;
+          return;
+        }
+        vinylCover.onload = () => {
+          if (vinylCover.naturalWidth <= 120 && !vinylCover.src.includes("hqdefault")) {
+            vinylCover.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+          }
+        };
+        vinylCover.onerror = () => {
+          if (!vinylCover.src.includes("hqdefault")) {
+            vinylCover.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+          }
+        };
+        vinylCover.src = `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
+      }
+
+      function syncUi() {
+        const track = currentTrack();
+        trackTitle.textContent = track.title;
+        trackAuthor.textContent = track.author;
+        btnPlay.textContent = state.wantedPlaying ? "Pause" : "Play";
+        btnMute.textContent = state.muted ? "Unmute" : "Mute";
+        unmuteBtn.hidden = !state.muted;
+        rpmBtn.textContent = RPM_PRESETS[state.rpmIdx].label;
+        document.querySelectorAll(".preset-btn").forEach((b) => {
+          b.classList.toggle("active", Number(b.dataset.index) === state.index);
+        });
+        updateTonearm();
+      }
+
+      function setStatus(label, dotClass) {
+        stateText.textContent = label;
+        stateDot.className = `dot ${dotClass}`;
+      }
+
+      function updateTonearm() {
+        // Swings from parked (0deg) onto outer groove (21deg) and tracks inward to 37deg as playback progresses.
+        const deg = state.isPlaying ? 21 + state.progress * 16 : 0;
+        tonearm.style.transform = `rotate(${deg.toFixed(2)}deg)`;
+      }
+
+      /* ---- Realistic Turntable Spin Loop (33⅓ / 45 RPM with motor inertia) ---- */
+      let lastFrame = performance.now();
+      function tickSpin(now) {
+        const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+        lastFrame = now;
+
+        const targetVel = state.isPlaying ? (RPM_PRESETS[state.rpmIdx].rpm * 360) / 60 : 0;
+        // Direct-drive spin-up (~0.45s) vs natural platter coast-down (~0.95s)
+        const tau = targetVel > state.velDegPerSec ? 0.45 : 0.95;
+        state.velDegPerSec += (targetVel - state.velDegPerSec) * Math.min(1, dt / tau);
+        if (!state.isPlaying && state.velDegPerSec < 0.25) state.velDegPerSec = 0;
+
+        if (state.velDegPerSec > 0) {
+          state.angleDeg = (state.angleDeg + state.velDegPerSec * dt) % 360;
+          vinyl.style.transform = `rotate(${state.angleDeg.toFixed(3)}deg)`;
+        }
+        requestAnimationFrame(tickSpin);
+      }
+      requestAnimationFrame(tickSpin);
+
+      /* ---- Persistent YouTube IFrame API Engine ---- */
+      function ytReady() {
+        return new Promise((resolve) => {
+          if (window.YT && window.YT.Player && window.YT.loaded) return resolve();
+          const prev = window.onYouTubeIframeAPIReady;
+          window.onYouTubeIframeAPIReady = () => {
+            if (prev) prev();
+            resolve();
+          };
+        });
+      }
+
+      async function bootPlayer() {
+        setCoverFor(currentTrack().id);
+        syncUi();
+        await ytReady();
+
+        const playerVars = {
+          autoplay: 1,
+          mute: 1,
+          controls: 0,
+          disablekb: 1,
+          modestbranding: 1,
+          rel: 0,
+          iv_load_policy: 3,
+          playsinline: 1,
+          fs: 0,
+          enablejsapi: 1,
+        };
+        if (location.origin && location.origin.startsWith("http")) {
+          playerVars.origin = location.origin;
+        }
+
+        state.player = new YT.Player("ytPlayer", {
+          host: "https://www.youtube-nocookie.com",
+          width: "100%",
+          height: "100%",
+          videoId: currentTrack().id,
+          playerVars,
+          events: {
+            onReady: (e) => {
+              state.ready = true;
+              const iframe = e.target.getIframe?.();
+              if (iframe) {
+                iframe.setAttribute(
+                  "allow",
+                  "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share",
+                );
+                iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+              }
+              applyMute();
+              if (state.wantedPlaying) e.target.playVideo();
+            },
+            onStateChange: (e) => {
+              const ps = e.data;
+              if (ps === YT.PlayerState.PLAYING) {
+                state.isPlaying = true;
+                state.lastError = null;
+                setStatus(state.muted ? "SPINNING · MUTED" : "SPINNING", "playing");
+                updateTonearm();
+              } else if (ps === YT.PlayerState.BUFFERING) {
+                state.isPlaying = false;
+                setStatus("BUFFERING", "buffering");
+                updateTonearm();
+              } else if (ps === YT.PlayerState.PAUSED) {
+                state.isPlaying = false;
+                setStatus("PAUSED", "");
+                updateTonearm();
+              } else if (ps === YT.PlayerState.ENDED) {
+                state.isPlaying = false;
+                setStatus("NEXT RECORD", "buffering");
+                updateTonearm();
+                setTimeout(() => selectTrack((state.index + 1) % PLAYLIST.length), 600);
+              }
+            },
+            onError: (e) => {
+              state.isPlaying = false;
+              state.lastError = e.data;
+              setStatus(`ERR ${e.data}`, "error");
+              updateTonearm();
+            },
+          },
+        });
+      }
+
+      function applyMute() {
+        if (!state.ready || !state.player) return;
+        if (state.muted) state.player.mute();
+        else {
+          state.player.unMute();
+          state.player.setVolume(100);
+        }
+        syncUi();
+        if (state.isPlaying) setStatus(state.muted ? "SPINNING · MUTED" : "SPINNING", "playing");
+      }
+
+      function selectTrack(index) {
+        state.index = ((index % PLAYLIST.length) + PLAYLIST.length) % PLAYLIST.length;
+        state.wantedPlaying = true;
+        state.isPlaying = false;
+        state.progress = 0;
+        state.lastError = null;
+        state.lastNudgeAt = performance.now();
+        setCoverFor(currentTrack().id);
+        setStatus("LOADING", "buffering");
+        syncUi();
+        if (state.ready && state.player) {
+          state.player.loadVideoById({ videoId: currentTrack().id, startSeconds: 0 });
+          applyMute();
+        }
+      }
+
+      function togglePlay() {
+        if (!state.ready || !state.player) return;
+        if (state.isPlaying) {
+          state.wantedPlaying = false;
+          state.player.pauseVideo();
+        } else {
+          state.wantedPlaying = true;
+          state.player.playVideo();
+        }
+        syncUi();
+      }
+
+      function unmuteNow() {
+        state.muted = false;
+        applyMute();
+        if (state.ready && state.wantedPlaying && !state.isPlaying) {
+          state.player.playVideo();
+        }
+      }
+
+      /* ---- Interactions ---- */
+      $("platter").addEventListener("click", () => {
+        if (state.muted) unmuteNow();
+        else togglePlay();
+      });
+
+      unmuteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        unmuteNow();
+      });
+
+      btnPlay.addEventListener("click", togglePlay);
+      btnMute.addEventListener("click", () => {
+        state.muted = !state.muted;
+        applyMute();
+      });
+
+      rpmBtn.addEventListener("click", () => {
+        state.rpmIdx = (state.rpmIdx + 1) % RPM_PRESETS.length;
+        syncUi();
+      });
+
+      document.querySelectorAll(".preset-btn").forEach((b) => {
+        b.addEventListener("click", () => selectTrack(Number(b.dataset.index)));
+      });
+
+      $("coverFile").addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (state.customCoverUrl) URL.revokeObjectURL(state.customCoverUrl);
+        state.customCoverUrl = URL.createObjectURL(file);
+        vinylCover.src = state.customCoverUrl;
+      });
+
+      $("loadCustom").addEventListener("click", async () => {
+        const id = parseYouTubeId($("customUrl").value);
+        if (!id) return;
+        let title = `YouTube (${id})`;
+        let author = "Custom URL";
+        try {
+          const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
+          if (r.ok) {
+            const meta = await r.json();
+            title = meta.title || title;
+            author = meta.author_name || author;
+          }
+        } catch {}
+        const existing = PLAYLIST.findIndex((v) => v.id === id);
+        if (existing >= 0) selectTrack(existing);
+        else {
+          PLAYLIST.push({ id, title, author });
+          selectTrack(PLAYLIST.length - 1);
+        }
+      });
+
+      $("customUrl").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") $("loadCustom").click();
+      });
+
+      $("progressHit").addEventListener("click", (e) => {
+        if (!state.ready || !state.player) return;
+        const dur = state.player.getDuration?.() || 0;
+        if (dur <= 0) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        state.player.seekTo(frac * dur, true);
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "INPUT") return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          togglePlay();
+        } else if (e.key === "m" || e.key === "M") {
+          state.muted = !state.muted;
+          applyMute();
+        }
+      });
+
+      // Progress sync + gentle autoplay watchdog
+      setInterval(() => {
+        if (!state.ready || !state.player) return;
+        const ps = state.player.getPlayerState?.();
+        const cur = state.player.getCurrentTime?.() || 0;
+        const dur = state.player.getDuration?.() || 0;
+        state.progress = dur > 0 ? Math.min(1, Math.max(0, cur / dur)) : 0;
+        trackTime.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+        progressFill.style.width = `${(state.progress * 100).toFixed(2)}%`;
+        if (state.isPlaying) updateTonearm();
+
+        if (
+          state.wantedPlaying &&
+          !state.lastError &&
+          (ps === YT.PlayerState.CUED || ps === YT.PlayerState.UNSTARTED) &&
+          performance.now() - state.lastNudgeAt > 1500
+        ) {
+          state.lastNudgeAt = performance.now();
+          if (state.muted) state.player.mute();
+          state.player.playVideo();
+        }
+      }, 250);
+
+      bootPlayer();
+    </script>
+  </body>
+</html>
