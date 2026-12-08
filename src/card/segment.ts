@@ -3,14 +3,17 @@
  *
  * When a user activates Render mode and points steadily inside the card's image (optionally
  * speaking a target instruction such as "The Castle" or "The lake"), sends the card's imagery,
- * the pointed pixel coordinate, and any spoken prompt to SAM 3.1 on Fal.ai.
- * Applies the returned grayscale mask to the original source image and tightly trims transparent
- * margins so the resulting layer contains ONLY the segmented target area at exact physical scale.
+ * the pointed pixel coordinate, and any spoken prompt to SAM 3.1 on Fal.ai with
+ * `return_multiple_masks: true` and `max_masks: 3`.
+ * Merges all returned grayscale masks into a single layer and applies them to the original
+ * source image while retaining the exact original pixel and physical dimensions (no cropping)
+ * so the masked content stays locked in place without any position shift.
  */
 
 import type { CapturedCardContent } from "./capture.ts";
 
 export const FAL_SAM31_ENDPOINT = "https://fal.run/fal-ai/sam-3-1/image";
+export const MAX_SEGMENT_MASKS = 3;
 const FAL_KEY_STORAGE = "schema.fal_api_key";
 const MAX_UPLOAD_DIM = 1024;
 
@@ -66,12 +69,19 @@ type FalSam31Response = {
   message?: string;
 };
 
+export type SegmentCardResult = {
+  content: CapturedCardContent;
+  /** Number of SAM 3.1 masks merged into the resulting layer (1..MAX_SEGMENT_MASKS). */
+  maskCount: number;
+};
+
 /**
- * Segment a targeted object/region from `sourceCanvas` via Fal.ai SAM 3.1 (`fal-ai/sam-3-1/image`)
- * using a foreground point prompt + optional text instruction, returning a tightly trimmed
- * transparent cutout containing only the targeted area.
+ * Segment targeted object instance(s) from `sourceCanvas` via Fal.ai SAM 3.1 (`fal-ai/sam-3-1/image`)
+ * using a foreground point prompt + optional text instruction, with `return_multiple_masks: true`
+ * and `max_masks: 3`. Merges all returned masks into one transparent layer while retaining the
+ * exact original image dimensions so masked content never shifts position.
  */
-export async function segmentCardWithSam31(opts: SegmentCardOptions): Promise<CapturedCardContent> {
+export async function segmentCardWithSam31(opts: SegmentCardOptions): Promise<SegmentCardResult> {
   const key = opts.apiKey.trim();
   if (!key) {
     throw new Error("Missing Fal.ai API key. Enter and save your Fal.ai key in the top toolbar.");
@@ -111,7 +121,8 @@ export async function segmentCardWithSam31(opts: SegmentCardOptions): Promise<Ca
     apply_mask: false,
     sync_mode: true,
     output_format: "png",
-    return_multiple_masks: false,
+    return_multiple_masks: true,
+    max_masks: MAX_SEGMENT_MASKS,
     include_scores: true,
   };
 
@@ -140,21 +151,38 @@ export async function segmentCardWithSam31(opts: SegmentCardOptions): Promise<Ca
   }
 
   const data = (await res.json()) as FalSam31Response;
-  const maskUrl = data.masks?.[0]?.url ?? data.image?.url;
-  if (!maskUrl) {
+  const maskUrls = (data.masks ?? [])
+    .map((m) => m?.url)
+    .filter((u): u is string => typeof u === "string" && u.length > 0)
+    .slice(0, MAX_SEGMENT_MASKS);
+  if (maskUrls.length === 0 && data.image?.url) {
+    maskUrls.push(data.image.url);
+  }
+  if (maskUrls.length === 0) {
     throw new Error("Fal.ai SAM 3.1 returned no segmentation mask for that point.");
   }
 
-  const maskImg = await loadImage(maskUrl);
+  const maskImgs = await Promise.all(maskUrls.map((url) => loadImage(url)));
 
-  // Rasterize mask at original source resolution and apply it to `sourceCanvas`.
+  // Rasterize each returned mask at original source resolution and union (per-pixel max) into one mask.
   const maskCanvas = document.createElement("canvas");
   maskCanvas.width = srcW;
   maskCanvas.height = srcH;
   const mctx = maskCanvas.getContext("2d", { willReadFrequently: true })!;
   mctx.imageSmoothingEnabled = !opts.pixelated;
-  mctx.drawImage(maskImg, 0, 0, srcW, srcH);
-  const maskRgba = mctx.getImageData(0, 0, srcW, srcH).data;
+
+  const pixelCount = srcW * srcH;
+  const mergedMask = new Uint8Array(pixelCount);
+  for (const maskImg of maskImgs) {
+    mctx.clearRect(0, 0, srcW, srcH);
+    mctx.drawImage(maskImg, 0, 0, srcW, srcH);
+    const maskRgba = mctx.getImageData(0, 0, srcW, srcH).data;
+    for (let p = 0; p < pixelCount; p++) {
+      // SAM 3.1 mask is 8-bit grayscale (R=G=B=255 foreground, 0 background).
+      const v = maskRgba[p * 4];
+      if (v > mergedMask[p]) mergedMask[p] = v;
+    }
+  }
 
   const outCanvas = document.createElement("canvas");
   outCanvas.width = srcW;
@@ -164,74 +192,51 @@ export async function segmentCardWithSam31(opts: SegmentCardOptions): Promise<Ca
   const outImg = octx.getImageData(0, 0, srcW, srcH);
   const od = outImg.data;
 
-  let minX = srcW;
-  let minY = srcH;
-  let maxX = -1;
-  let maxY = -1;
   let inkPixels = 0;
   let sumR = 0;
   let sumG = 0;
   let sumB = 0;
   let sumA = 0;
 
-  for (let y = 0; y < srcH; y++) {
-    const row = y * srcW;
-    for (let x = 0; x < srcW; x++) {
-      const idx = (row + x) * 4;
-      // SAM 3.1 mask is 8-bit grayscale (R=G=B=255 foreground, 0 background).
-      const maskVal = maskRgba[idx];
-      const srcAlpha = od[idx + 3];
-      const combinedA = maskVal < 24 ? 0 : Math.round((srcAlpha * maskVal) / 255);
-      od[idx + 3] = combinedA;
-      if (combinedA > 16) {
-        inkPixels++;
-        sumR += od[idx] * combinedA;
-        sumG += od[idx + 1] * combinedA;
-        sumB += od[idx + 2] * combinedA;
-        sumA += combinedA;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
+  for (let p = 0; p < pixelCount; p++) {
+    const idx = p * 4;
+    const maskVal = mergedMask[p];
+    const srcAlpha = od[idx + 3];
+    const combinedA = maskVal < 24 ? 0 : Math.round((srcAlpha * maskVal) / 255);
+    od[idx + 3] = combinedA;
+    if (combinedA > 16) {
+      inkPixels++;
+      sumR += od[idx] * combinedA;
+      sumG += od[idx + 1] * combinedA;
+      sumB += od[idx + 2] * combinedA;
+      sumA += combinedA;
     }
   }
 
-  if (inkPixels === 0 || maxX < minX || maxY < minY) {
+  if (inkPixels === 0) {
     throw new Error("SAM 3.1 found no foreground object at the pointed location.");
   }
 
   octx.putImageData(outImg, 0, 0);
-
-  // Tightly crop to ONLY the segmented target area, preserving 1:1 physical proportions.
-  const pad = 2;
-  const tx0 = Math.max(0, minX - pad);
-  const ty0 = Math.max(0, minY - pad);
-  const tx1 = Math.min(srcW - 1, maxX + pad);
-  const ty1 = Math.min(srcH - 1, maxY + pad);
-  const tw = tx1 - tx0 + 1;
-  const th = ty1 - ty0 + 1;
-
-  const trimmed = document.createElement("canvas");
-  trimmed.width = tw;
-  trimmed.height = th;
-  const tctx = trimmed.getContext("2d")!;
-  tctx.drawImage(outCanvas, tx0, ty0, tw, th, 0, 0, tw, th);
 
   const avgR = Math.round(sumR / sumA);
   const avgG = Math.round(sumG / sumA);
   const avgB = Math.round(sumB / sumA);
   const hex = `#${avgR.toString(16).padStart(2, "0")}${avgG.toString(16).padStart(2, "0")}${avgB.toString(16).padStart(2, "0")}`;
 
+  // Retain full original pixel and physical dimensions (no cropping) so masked content has zero position shift.
   return {
-    markerId: opts.markerId,
-    canvas: trimmed,
-    hex,
-    widthMm: (tw / srcW) * opts.sourceWidthMm,
-    heightMm: (th / srcH) * opts.sourceHeightMm,
-    inkPixels,
-    capturedAtMs: opts.nowMs,
-    pixelated: opts.pixelated,
-    kind: opts.sourceKind ?? "rendered",
+    content: {
+      markerId: opts.markerId,
+      canvas: outCanvas,
+      hex,
+      widthMm: opts.sourceWidthMm,
+      heightMm: opts.sourceHeightMm,
+      inkPixels,
+      capturedAtMs: opts.nowMs,
+      pixelated: opts.pixelated,
+      kind: opts.sourceKind ?? "rendered",
+    },
+    maskCount: maskImgs.length,
   };
 }

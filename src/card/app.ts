@@ -1742,7 +1742,7 @@ async function loop(): Promise<void> {
                       sourceKind: session.sourceKind === "rendered" ? "rendered" : "scanned",
                       signal: abortCtrl.signal,
                     })
-                      .then((segmented) => {
+                      .then(({ content: segmented, maskCount }) => {
                         if (renderGeneration.get(targetId) !== gen) return;
                         const isBrowsingThisCard = versionSession?.markerId === targetId;
                         const entry = cardVersions.pushVersion(targetId, segmented, "SEGMENT", {
@@ -1751,9 +1751,10 @@ async function loop(): Promise<void> {
                         });
                         cardCompletionFlash.set(targetId, { kind: "segment", atMs: performance.now() });
                         sound.playAiReady();
+                        const maskTag = maskCount > 1 ? ` (${maskCount} masks)` : "";
                         appendEventLog(
                           { markerId: targetId, button: "render", hand: session.hand, timestampMs: performance.now() },
-                          `v${entry.index} SEG ${Math.round(segmented.widthMm)}×${Math.round(segmented.heightMm)}mm`,
+                          `v${entry.index} SEG${maskTag} ${Math.round(segmented.widthMm)}×${Math.round(segmented.heightMm)}mm`,
                         );
                       })
                       .catch((err) => {
@@ -2246,7 +2247,8 @@ async function loop(): Promise<void> {
         }
 
         // 7. Advance stabilized radial Layers selector:
-        //    Stop 0 = No-op / Close (when returning after leaving), Stop 1 = Trace, Stop 2+ = Versions (newest -> v0 EMPTY).
+        //    Stop 0 = No-op / Close (when returning after leaving), Stop 1 = Trace (if traceable),
+        //    nearest layer = v0 SKETCH, then captured/generated layers (newest -> v1), outermost = CLEAR ALL.
         if (versionSession) {
           const vid = versionSession.markerId;
           const vMarker = markerById.get(vid);
@@ -2265,7 +2267,12 @@ async function loop(): Promise<void> {
             lastVersionStopIdx = versionSession.currentStopIdx;
             const stop = outcome.layout.stops[versionSession.currentStopIdx];
             if (stop) {
-              const depth = stop.kind === "version" ? Math.max(0, history.versions.length - 1 - stop.versionIndex) : 0;
+              const depth =
+                stop.kind === "version"
+                  ? stop.versionIndex === 0
+                    ? 0
+                    : Math.max(1, history.versions.length - stop.versionIndex)
+                  : 0;
               sound.playRingStop(stop.kind, depth);
             }
           }
@@ -2293,6 +2300,23 @@ async function loop(): Promise<void> {
                 versionSession = null;
                 hover.reset();
               }
+            } else if (outcome.action === "clear") {
+              bumpRenderGeneration(vid);
+              renderingCardIds.delete(vid);
+              segmentingCardIds.delete(vid);
+              cardProcessingFx.delete(vid);
+              cardCompletionFlash.delete(vid);
+              const removed = cardVersions.clearVersions(vid);
+              scaleByCard.delete(vid);
+              printBursts.get(vid)?.reset();
+              sound.playCancel();
+              appendEventLog(
+                { markerId: vid, button: "delete", hand: "Unknown", timestampMs: now },
+                removed > 0 ? `CLEAR ALL (-${removed})` : "CLEAR ALL (RESET)",
+              );
+              versionSession = null;
+              hover.reset();
+              renderCardsPanel(grab.markers.map((m) => m.id));
             } else if (outcome.action === "select") {
               sound.playCommit();
               const selected = cardVersions.selectVersion(vid, outcome.selectedIndex);
@@ -2346,10 +2370,13 @@ async function loop(): Promise<void> {
                 if (stop.kind === "noop") {
                   return versionSession.hasLeftNoOp
                     ? `LAYERS (card #${versionSession.markerId}) · ✕ CLOSE (${stateTxt})`
-                    : `LAYERS (card #${versionSession.markerId}) · slide outward for TRACE or versions`;
+                    : `LAYERS (card #${versionSession.markerId}) · slide outward for SKETCH, layers, or CLEAR ALL`;
                 }
                 if (stop.kind === "trace") {
                   return `LAYERS (card #${versionSession.markerId}) · ◎ TRACE v${versionSession.traceTargetIndex} (${stateTxt})`;
+                }
+                if (stop.kind === "clear") {
+                  return `LAYERS (card #${versionSession.markerId}) · ✕ CLEAR ALL (${stateTxt})`;
                 }
                 const entry = h.versions[stop.versionIndex] ?? h.versions[0];
                 return `LAYERS (card #${versionSession.markerId}) · v${entry.index}/${h.versions.length - 1} ${entry.label} (${stateTxt})`;
@@ -3319,12 +3346,20 @@ function drawVersionRadialOverlay(session: VersionSession, view: DeskPlaneView):
   const [bx, by] = deskMmToScreen(view, centerMm[0], centerMm[1]);
   const curStop = layout.stops[session.currentStopIdx] ?? layout.stops[0];
 
-  const stopColor = (kind: "noop" | "trace" | "version"): string =>
-    kind === "noop" ? (session.hasLeftNoOp ? "#f87171" : "#94a3b8") : kind === "trace" ? "#38bdf8" : "#2dd4bf";
+  const stopColor = (kind: "noop" | "trace" | "version" | "clear"): string =>
+    kind === "noop"
+      ? session.hasLeftNoOp
+        ? "#f87171"
+        : "#94a3b8"
+      : kind === "trace"
+        ? "#38bdf8"
+        : kind === "clear"
+          ? "#ef4444"
+          : "#2dd4bf";
 
   ctx.save();
 
-  // 1. Highlight the currently hovered concentric band (Stop 0 = No-op/Close, Stop 1 = Trace, Stop 2+ = Versions)
+  // 1. Highlight the currently hovered concentric band (No-op, Trace, SKETCH -> layers, CLEAR ALL)
   const activeColor = stopColor(curStop.kind);
   const innerR = curStop.innerMm * view.pxPerMm;
   const outerR = (Number.isFinite(curStop.outerMm) ? curStop.outerMm : layout.outermostVisualMm) * view.pxPerMm;
@@ -3338,7 +3373,9 @@ function drawVersionRadialOverlay(session: VersionSession, view: DeskPlaneView):
         : "rgba(148, 163, 184, 0.12)"
       : curStop.kind === "trace"
         ? "rgba(56, 189, 248, 0.18)"
-        : "rgba(45, 212, 191, 0.15)";
+        : curStop.kind === "clear"
+          ? "rgba(239, 68, 68, 0.20)"
+          : "rgba(45, 212, 191, 0.15)";
   ctx.fill();
 
   // 2. Concentric boundary circles
@@ -3371,9 +3408,11 @@ function drawVersionRadialOverlay(session: VersionSession, view: DeskPlaneView):
           : "·"
         : st.kind === "trace"
           ? "TRACE"
-          : st.versionIndex === 0
-            ? "SKETCH"
-            : `v${st.versionIndex}`;
+          : st.kind === "clear"
+            ? "CLEAR ALL"
+            : st.versionIndex === 0
+              ? "SKETCH"
+              : `v${st.versionIndex}`;
     const tw = ctx.measureText(tag).width;
     ctx.fillStyle = isSel ? "rgba(12, 14, 18, 0.92)" : "rgba(12, 14, 18, 0.72)";
     ctx.fillRect(lx - tw * 0.5 - 3, ly - 9, tw + 6, 13);
@@ -3382,7 +3421,7 @@ function drawVersionRadialOverlay(session: VersionSession, view: DeskPlaneView):
       ctx.lineWidth = 1.1;
       ctx.strokeRect(lx - tw * 0.5 - 3, ly - 9, tw + 6, 13);
     }
-    ctx.fillStyle = isSel ? col : "rgba(255, 255, 255, 0.72)";
+    ctx.fillStyle = isSel ? col : st.kind === "clear" ? "rgba(248, 113, 113, 0.88)" : "rgba(255, 255, 255, 0.72)";
     ctx.fillText(tag, lx - tw * 0.5, ly + 1);
   }
 
@@ -3439,6 +3478,10 @@ function drawVersionRadialOverlay(session: VersionSession, view: DeskPlaneView):
       tipLabel = session.isStable
         ? `◎ TRACE v${tv} ${Math.round(session.dwellProgress * 100)}%`
         : `◎ TRACE v${tv} · HOLD STILL`;
+    } else if (curStop.kind === "clear") {
+      tipLabel = session.isStable
+        ? `✕ CLEAR ALL ${Math.round(session.dwellProgress * 100)}%`
+        : "✕ CLEAR ALL · HOLD STILL";
     } else {
       const entry = versions[curStop.versionIndex] ?? versions[0];
       tipLabel = session.isStable

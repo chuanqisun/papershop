@@ -315,13 +315,15 @@ export class CardSoundEngine {
 
   /* ---- 6A: Pentatonic Depth Steps (Discrete Distance-Sensitive Layers Rings) ---- */
 
-  playRingStop(kind: "noop" | "trace" | "version", versionDepthIndex = 0): void {
+  playRingStop(kind: "noop" | "trace" | "version" | "clear", versionDepthIndex = 0): void {
     const a = this.ensureAudio();
     if (!a) return;
     if (kind === "noop") {
       this.tone(a.ctx, a.out, { type: "sine", freq: 210, dur: 0.055, gain: 0.13 });
     } else if (kind === "trace") {
       this.fmPing(a.ctx, a.out, { carrier: 1174.66, ratio: 2.0, modDepth: 140, dur: 0.11, gain: 0.15 });
+    } else if (kind === "clear") {
+      this.tone(a.ctx, a.out, { type: "triangle", freq: 196.0, freqEnd: 155.56, dur: 0.11, gain: 0.16 });
     } else {
       const notes = [659.25, 587.33, 523.25, 440.0, 392.0, 329.63, 293.66]; // E5 D5 C5 A4 G4 E4 D4
       const idx = Math.max(0, Math.min(notes.length - 1, versionDepthIndex));

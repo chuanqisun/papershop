@@ -5,13 +5,14 @@
  *   - Stop 0 (0 .. NOOP_RADIUS_MM): No-op zone. Starting here does nothing; moving away
  *     and returning into this zone closes the menu without changing the active version.
  *   - Stop 1 (1st stop outside no-op, when card has traceable imagery): Tracing Mode (Lucida).
- *   - Stop 2 .. N+1: All card versions ordered nearest = most recent (v{N-1}) down to
- *     farthest = v0 ("EMPTY").
+ *   - Nearest layer stop: v0 ("SKETCH" — live physical sketch layer).
+ *   - Subsequent layer stops: all captured/generated layers ordered most recent (v{N-1}) -> oldest (v1).
+ *   - Outermost stop: "CLEAR ALL" — removes all captured/generated layers and resets the card to initial state.
  *
  * Stabilization gate:
  *   - Moving the finger quickly sweeps across rings without triggering changes.
  *   - The user's finger must stabilize (stay within STABLE_RADIUS_MM for STABILIZE_MS)
- *     to preview/arm a stop, then dwell for VERSION_DWELL_MS (1000 ms) while steady to commit.
+ *     to arm a stop, then dwell for VERSION_DWELL_MS (1000 ms) while steady to commit.
  */
 
 import type { HandDetection, Handedness } from "../cv/hand.ts";
@@ -46,11 +47,11 @@ const LAYERS_BTN_CX = LAYERS_BTN.x + LAYERS_BTN.w * 0.5;
 const LAYERS_BTN_CY = LAYERS_BTN.y + LAYERS_BTN.h * 0.5;
 
 export type CardVersionEntry = {
-  /** 0 for the single live physical sketch layer (outermost), 1..N for generated/captured layers. */
+  /** 0 for the single live physical sketch layer (nearest layer), 1..N for generated/captured layers. */
   index: number;
   /** Null for the live physical sketch layer, otherwise generated/captured content. */
   content: CapturedCardContent | null;
-  /** Short HUD tag ("SKETCH", "SCAN", "ADD SCAN", "PIXEL"). */
+  /** Short HUD tag ("SKETCH", "SCAN", "ADD SCAN", "PIXEL", "SEGMENT"). */
   label: string;
   /** Optional voice prompt snippet for rendered layers. */
   prompt?: string;
@@ -59,7 +60,7 @@ export type CardVersionEntry = {
 
 export type CardVersionHistory = {
   markerId: number;
-  /** Always starts with index 0 = the single live sketch layer (outermost on the radial menu). */
+  /** Always starts with index 0 = the single live sketch layer (nearest layer on the radial menu). */
   versions: CardVersionEntry[];
   /** Currently active layer index in `versions`. */
   activeIndex: number;
@@ -76,7 +77,7 @@ function createSketchEntry(): CardVersionEntry {
 
 /**
  * Per-card non-destructive layer/version store.
- * Layer 0 is the single live sketch layer (outermost); all other layers are generated or captured.
+ * Layer 0 is the single live sketch layer (nearest layer); all other layers are generated or captured.
  */
 export class CardVersionStore {
   private histories = new Map<number, CardVersionHistory>();
@@ -163,12 +164,21 @@ export class CardVersionStore {
     history.activeIndex = clamped;
     return history.versions[clamped];
   }
+
+  /** Remove all captured/generated layers for a card, effectively resetting it to initial SKETCH state. */
+  clearVersions(markerId: number): number {
+    const history = this.histories.get(markerId);
+    const removed = history ? Math.max(0, history.versions.length - 1) : 0;
+    this.histories.delete(markerId);
+    return removed;
+  }
 }
 
 export type RadialStop =
   | { kind: "noop"; innerMm: number; outerMm: number }
   | { kind: "trace"; innerMm: number; outerMm: number }
-  | { kind: "version"; versionIndex: number; innerMm: number; outerMm: number };
+  | { kind: "version"; versionIndex: number; innerMm: number; outerMm: number }
+  | { kind: "clear"; innerMm: number; outerMm: number };
 
 export type VersionRingLayout = {
   stops: RadialStop[];
@@ -182,7 +192,9 @@ export type VersionRingLayout = {
  * Build the concentric radial stop layout centered on the Layers button:
  *   Stop 0: no-op / close zone (0 .. VERSION_NOOP_RADIUS_MM)
  *   Stop 1: Tracing Mode (1st stop outside no-op, when `hasTrace` is true)
- *   Stop 2..: versions ordered nearest = most recent (v{N-1}) -> farthest = v0 ("EMPTY")
+ *   Nearest layer stop: v0 ("SKETCH")
+ *   Subsequent layer stops: captured/generated layers ordered most recent (v{N-1}) -> oldest (v1)
+ *   Outermost stop: "CLEAR ALL" (removes all layers and resets the card to initial state)
  */
 export function buildVersionRingLayout(totalCount: number, hasTrace: boolean): VersionRingLayout {
   const n = Math.max(1, totalCount);
@@ -202,19 +214,22 @@ export function buildVersionRingLayout(totalCount: number, hasTrace: boolean): V
     boundariesMm.push(cursor);
   }
 
-  // Subsequent stops: constant interval (more history grows the menu cleanly)
-  // Ordered nearest = most recent generated/captured layer -> outermost = single SKETCH layer (index 0).
   const stepMm = VERSION_STEP_MM;
-  for (let k = 0; k < n; k++) {
-    const versionIndex = n - 1 - k;
-    const isLast = k === n - 1;
-    const outerMm = isLast ? Number.POSITIVE_INFINITY : cursor + stepMm;
-    stops.push({ kind: "version", versionIndex, innerMm: cursor, outerMm });
-    if (!isLast) {
-      cursor += stepMm;
-      boundariesMm.push(cursor);
-    }
+
+  // Nearest layer stop: live physical SKETCH (index 0)
+  stops.push({ kind: "version", versionIndex: 0, innerMm: cursor, outerMm: cursor + stepMm });
+  cursor += stepMm;
+  boundariesMm.push(cursor);
+
+  // Subsequent layer stops: all captured/generated layers ordered most recent (v{N-1}) -> oldest (v1)
+  for (let versionIndex = n - 1; versionIndex >= 1; versionIndex--) {
+    stops.push({ kind: "version", versionIndex, innerMm: cursor, outerMm: cursor + stepMm });
+    cursor += stepMm;
+    boundariesMm.push(cursor);
   }
+
+  // Outermost stop: special CLEAR ALL reset action
+  stops.push({ kind: "clear", innerMm: cursor, outerMm: Number.POSITIVE_INFINITY });
 
   const outermostVisualMm = cursor + stepMm;
   return { stops, boundariesMm, outermostVisualMm };
@@ -277,7 +292,7 @@ export type VersionSession = {
 
 export type VersionStepOutcome = {
   committed: boolean;
-  action: "select" | "trace" | "close" | null;
+  action: "select" | "trace" | "clear" | "close" | null;
   selectedIndex: number;
   layout: VersionRingLayout;
 };
@@ -447,10 +462,11 @@ function resolveTriggerFingerMm(
 /**
  * Advance the stabilized single-handed radial Layers selector by one frame.
  * - Stop 0: No-op zone near button; returning here after leaving closes without changes.
- * - Stop 1: Tracing Mode (1st stop outside no-op).
- * - Stop 2+: Versions nearest = newest -> farthest = v0 EMPTY.
+ * - Stop 1: Tracing Mode (1st stop outside no-op, when traceable imagery exists).
+ * - Nearest layer: v0 SKETCH, then captured/generated layers ordered newest (v{N-1}) -> oldest (v1).
+ * - Outermost stop: CLEAR ALL (removes all layers and resets the card to initial state).
  * - Finger must stabilize (within VERSION_STABLE_RADIUS_MM for VERSION_STABILIZE_MS) before
- *   previewing/triggering a change, then hold steady for VERSION_DWELL_MS to commit.
+ *   committing, then hold steady for VERSION_DWELL_MS to commit.
  */
 export function updateVersionSession(
   session: VersionSession,
@@ -527,6 +543,8 @@ export function updateVersionSession(
     if (versions[stop.versionIndex]?.content) {
       session.traceTargetIndex = stop.versionIndex;
     }
+  } else if (stop.kind === "clear") {
+    session.previewIndex = 0;
   }
 
   // Finger stabilization check: must stay within VERSION_STABLE_RADIUS_MM on the same stop to trigger a commit.
@@ -587,6 +605,14 @@ export function updateVersionSession(
     session.dwellProgress = dwellMs > 0 ? Math.min(1, dwellElapsed / dwellMs) : 1;
     if (dwellElapsed >= dwellMs) {
       return { committed: true, action: "select", selectedIndex: stop.versionIndex, layout };
+    }
+  }
+
+  if (stop.kind === "clear") {
+    const dwellElapsed = stableElapsed - VERSION_STABILIZE_MS;
+    session.dwellProgress = dwellMs > 0 ? Math.min(1, dwellElapsed / dwellMs) : 1;
+    if (dwellElapsed >= dwellMs) {
+      return { committed: true, action: "clear", selectedIndex: 0, layout };
     }
   }
 
