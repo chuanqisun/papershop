@@ -14,10 +14,6 @@ export const FAL_SAM31_ENDPOINT = "https://fal.run/fal-ai/sam-3-1/image";
 const FAL_KEY_STORAGE = "schema.fal_api_key";
 const MAX_UPLOAD_DIM = 1024;
 
-export function getDevFalKey(): string {
-  return typeof __DEV_FAL_API_KEY__ === "string" ? __DEV_FAL_API_KEY__.trim() : "";
-}
-
 export function loadSavedFalKey(): string {
   try {
     return localStorage.getItem(FAL_KEY_STORAGE)?.trim() ?? "";

@@ -18,10 +18,6 @@ const ELEVENLABS_KEY_STORAGE = "schema.elevenlabs_api_key";
 /** Hard-coded ISO-639-1 language code for ElevenLabs Scribe v2 Realtime speech detection. */
 const SPEECH_LANGUAGE_CODE = "en";
 
-export function getDevElevenLabsKey(): string {
-  return typeof __DEV_ELEVENLABS_API_KEY__ === "string" ? __DEV_ELEVENLABS_API_KEY__.trim() : "";
-}
-
 export function loadSavedElevenLabsKey(): string {
   try {
     return localStorage.getItem(ELEVENLABS_KEY_STORAGE)?.trim() ?? "";

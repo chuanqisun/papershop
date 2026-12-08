@@ -37,6 +37,16 @@ export const CARD_BUTTON_RADIUS_CELLS = CARD_GRID.BUTTON_SIZE * 0.5;
 /** Expanded hold-retention radius (4x button radius = 7.50 cells) used to prevent accidental exits in hold modes. */
 export const CARD_HOLD_EXIT_RADIUS_CELLS = CARD_BUTTON_RADIUS_CELLS * 4;
 
+/** Marker ID range reserved for Programmable Global Menu cards (buttons A–E, see docs/08-card-exp.html). */
+export const PROGRAMMABLE_CARD_MIN_ID = 32;
+export const PROGRAMMABLE_CARD_MAX_ID = 36;
+/** Hard-coded hold duration (ms) for Programmable E (Clear All) to prevent accidental triggers. */
+export const PROGRAMMABLE_CLEAR_DWELL_MS = 3000;
+
+export function isProgrammableCardId(markerId: number): boolean {
+  return markerId >= PROGRAMMABLE_CARD_MIN_ID && markerId <= PROGRAMMABLE_CARD_MAX_ID;
+}
+
 export type CardButtonId = "scan" | "stamp" | "scale" | "render" | "delete";
 
 export type CardButtonDef = {

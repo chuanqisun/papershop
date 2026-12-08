@@ -47,11 +47,12 @@ import {
   hitTestCardButton,
   invert3x3,
   isCellWithinButtonHoldRadius,
+  isProgrammableCardId,
   pixelToMarkerCell,
+  PROGRAMMABLE_CLEAR_DWELL_MS,
   stripDistortion,
 } from "./layout.ts";
 import {
-  getDevGeminiKey,
   loadSavedGeminiKey,
   renderCardToPixelArt,
   type RenderSourceKind,
@@ -66,7 +67,6 @@ import {
   updateScaleSession,
 } from "./scale.ts";
 import {
-  getDevFalKey,
   loadSavedFalKey,
   saveFalKey,
   segmentCardWithSam31,
@@ -95,13 +95,13 @@ import {
   type VersionSession,
 } from "./versions.ts";
 import {
-  getDevElevenLabsKey,
   loadSavedElevenLabsKey,
   MicPcmCapturer,
   saveElevenLabsKey,
   startVoiceCapture,
   type VoiceCaptureHandle,
 } from "./voice.ts";
+import { CardVinylPlayer, type VinylCardPose } from "./vinyl.ts";
 
 /* ---- Card button event hooks ---- */
 
@@ -214,6 +214,7 @@ const cameraHud = new ManualCameraHud({
   video,
   getViewState: () => ({ view: lastDeskView, cam: lastResolvedCam }),
 });
+const vinylPlayer = new CardVinylPlayer($("vinylYtHost"));
 
 const hover = new ButtonHoverController({ dwellMs: 1000, graceMs: 180 });
 const inkTracker = new InkColorTracker(0.25);
@@ -377,6 +378,38 @@ function exitTraceMode(action: TraceActionId, nowMs: number): void {
   hover.reset();
   renderCardsPanel([]);
 }
+
+const stageStackEl = overlayCanvas.parentElement as HTMLElement;
+
+function pointerToOverlayCanvas(e: PointerEvent): [number, number] {
+  const rect = overlayCanvas.getBoundingClientRect();
+  return [
+    ((e.clientX - rect.left) / Math.max(1, rect.width)) * overlayCanvas.width,
+    ((e.clientY - rect.top) / Math.max(1, rect.height)) * overlayCanvas.height,
+  ];
+}
+
+stageStackEl.addEventListener("pointerdown", (e) => {
+  if (traceSession || cameraHud.isOpen || !e.isPrimary || e.button !== 0) return;
+  const [sx, sy] = pointerToOverlayCanvas(e);
+  if (vinylPlayer.hitTest(sx, sy)) {
+    e.preventDefault();
+    vinylPlayer.togglePlay();
+  }
+});
+
+stageStackEl.addEventListener("pointermove", (e) => {
+  if (traceSession || cameraHud.isOpen) {
+    stageStackEl.style.cursor = "";
+    return;
+  }
+  const [sx, sy] = pointerToOverlayCanvas(e);
+  stageStackEl.style.cursor = vinylPlayer.hitTest(sx, sy) ? "pointer" : "";
+});
+
+stageStackEl.addEventListener("pointerleave", () => {
+  stageStackEl.style.cursor = "";
+});
 
 overlayCanvas.addEventListener("pointerdown", (e) => {
   if (!traceSession || !lastTraceLayout) return;
@@ -576,26 +609,13 @@ function initApiKeyUi(): void {
   const savedGemini = loadSavedGeminiKey();
   const savedEleven = loadSavedElevenLabsKey();
   const savedFal = loadSavedFalKey();
-  const devGemini = getDevGeminiKey();
-  const devEleven = getDevElevenLabsKey();
-  const devFal = getDevFalKey();
 
   if (savedGemini) geminiKeyIn.value = savedGemini;
-  else if (devGemini) geminiKeyIn.placeholder = "Gemini (.env ready)";
-
   if (savedEleven) elevenLabsKeyIn.value = savedEleven;
-  else if (devEleven) elevenLabsKeyIn.placeholder = "11Labs (.env ready)";
-
   if (savedFal) falKeyIn.value = savedFal;
-  else if (devFal) falKeyIn.placeholder = "Fal.ai (.env ready)";
 
-  const hasGemini = Boolean(savedGemini || devGemini);
-  const hasEleven = Boolean(savedEleven || devEleven);
-  const hasFal = Boolean(savedFal || devFal);
-  if (savedGemini && savedEleven && savedFal) {
+  if (savedGemini || savedEleven || savedFal) {
     apiKeyStatusEl.textContent = "saved";
-  } else if (hasGemini || hasEleven || hasFal) {
-    apiKeyStatusEl.textContent = savedGemini || savedEleven || savedFal ? "saved" : "ready (.env)";
   }
 
   // Keep readonly until user explicitly focuses/clicks to block password-manager autofill prompts.
@@ -617,13 +637,7 @@ function initApiKeyUi(): void {
     saveGeminiKey(gVal);
     saveElevenLabsKey(eVal);
     saveFalKey(fVal);
-    if (gVal || eVal || fVal) {
-      apiKeyStatusEl.textContent = "saved";
-    } else if (getDevGeminiKey() || getDevElevenLabsKey() || getDevFalKey()) {
-      apiKeyStatusEl.textContent = "using .env";
-    } else {
-      apiKeyStatusEl.textContent = "cleared";
-    }
+    apiKeyStatusEl.textContent = gVal || eVal || fVal ? "saved" : "cleared";
     if ((getActiveGeminiKey() || getActiveFalKey()) && errorEl.textContent.includes("API key")) {
       errorEl.textContent = "";
     }
@@ -641,15 +655,15 @@ function initApiKeyUi(): void {
 }
 
 function getActiveGeminiKey(): string {
-  return geminiKeyIn.value.trim() || loadSavedGeminiKey() || getDevGeminiKey();
+  return geminiKeyIn.value.trim() || loadSavedGeminiKey();
 }
 
 function getActiveElevenLabsKey(): string {
-  return elevenLabsKeyIn.value.trim() || loadSavedElevenLabsKey() || getDevElevenLabsKey();
+  return elevenLabsKeyIn.value.trim() || loadSavedElevenLabsKey();
 }
 
 function getActiveFalKey(): string {
-  return falKeyIn.value.trim() || loadSavedFalKey() || getDevFalKey();
+  return falKeyIn.value.trim() || loadSavedFalKey();
 }
 
 function cancelVoiceRenderSession(markerId?: number): void {
@@ -823,11 +837,13 @@ function renderPrintsList(): void {
   printsEl.replaceChildren(...items);
 }
 
-clearPrintsBtn.addEventListener("click", () => {
+function clearAllPrints(): void {
   printedInstances.length = 0;
   renderPrintsList();
   if (!running && lastDeskView) drawStaticOverlay(lastDeskView);
-});
+}
+
+clearPrintsBtn.addEventListener("click", clearAllPrints);
 
 resetPlaneBtn.addEventListener("click", () => {
   deskPlane.reset();
@@ -862,8 +878,13 @@ function appendEventLog(ev: CardButtonEvent, detail?: string): void {
   cardSpan.textContent = `CARD ${ev.markerId}`;
   const btnSpan = document.createElement("span");
   btnSpan.className = "ev-btn";
-  const btnDef = CARD_BUTTONS.find((b) => b.id === ev.button);
-  btnSpan.textContent = (btnDef?.label ?? ev.button).toUpperCase();
+  if (isProgrammableCardId(ev.markerId)) {
+    const progIdx = CARD_BUTTONS.findIndex((b) => b.id === ev.button);
+    btnSpan.textContent = progIdx >= 0 ? String.fromCharCode(65 + progIdx) : ev.button.toUpperCase();
+  } else {
+    const btnDef = CARD_BUTTONS.find((b) => b.id === ev.button);
+    btnSpan.textContent = (btnDef?.label ?? ev.button).toUpperCase();
+  }
   const tailSpan = document.createElement("span");
   tailSpan.className = "ev-hand";
   tailSpan.textContent = detail ?? ev.hand;
@@ -931,8 +952,9 @@ async function start(): Promise<void> {
     await video.play();
     cameraHud.attachTrack(track);
 
-    // Pre-warm microphone inside the Start click user gesture so recording at t=1000ms has zero startup lag.
+    // Pre-warm microphone & vinyl YouTube player inside the Start click user gesture.
     void micCapturer.warmup().catch(() => {});
+    vinylPlayer.prime();
 
     grabber = new FrameGrabber(tracker, video);
     tracker.reset();
@@ -965,6 +987,7 @@ async function start(): Promise<void> {
 function stop(): void {
   running = false;
   cameraHud.detachTrack();
+  vinylPlayer.pause();
   stream?.getTracks().forEach((t) => t.stop());
   stream = undefined;
   video.srcObject = null;
@@ -999,6 +1022,7 @@ for (const el of [cameraSel, resSel]) {
 navigator.mediaDevices?.addEventListener("devicechange", () => void refreshCameras());
 window.addEventListener("beforeunload", () => {
   cameraHud.dispose();
+  vinylPlayer.dispose();
   cancelVoiceRenderSession();
   micCapturer.dispose();
   handTracker?.close();
@@ -1185,7 +1209,22 @@ async function loop(): Promise<void> {
             const cell = pixelToMarkerCell(handCam, Hinv, hand.indexTip.x, hand.indexTip.y);
             if (!cell) continue;
             const hit = hitTestCardButton(cell[0], cell[1]);
-            if (hit) {
+            if (!hit) continue;
+            if (isProgrammableCardId(marker.id)) {
+              // Programmable Global Menu Card (IDs 32–36):
+              //   A (slot 0 = "scan"): Play/Pause Lofi Girl vinyl (standard dwell)
+              //   E (slot 4 = "delete"): Clear all stamped ink on canvas (hard-coded 3000 ms hold)
+              if (hit.id === "scan") {
+                samples.push({ markerId: marker.id, button: hit.id, hand: hand.handedness });
+              } else if (hit.id === "delete") {
+                samples.push({
+                  markerId: marker.id,
+                  button: hit.id,
+                  hand: hand.handedness,
+                  dwellMs: PROGRAMMABLE_CLEAR_DWELL_MS,
+                });
+              }
+            } else {
               samples.push({ markerId: marker.id, button: hit.id, hand: hand.handedness });
             }
           }
@@ -1204,6 +1243,7 @@ async function loop(): Promise<void> {
         const capturingPrintIds = new Set<number>();
         for (const st of active) {
           if (
+            !isProgrammableCardId(st.markerId) &&
             (st.button === "stamp" || st.button === "render") &&
             !st.triggered &&
             st.elapsedMs >= burstStartMs &&
@@ -1213,7 +1253,11 @@ async function loop(): Promise<void> {
           }
         }
         for (const ev of events) {
-          if ((ev.button === "stamp" || ev.button === "render") && !cardVersions.getActiveContent(ev.markerId)) {
+          if (
+            !isProgrammableCardId(ev.markerId) &&
+            (ev.button === "stamp" || ev.button === "render") &&
+            !cardVersions.getActiveContent(ev.markerId)
+          ) {
             capturingPrintIds.add(ev.markerId);
           }
         }
@@ -1224,6 +1268,7 @@ async function loop(): Promise<void> {
         // 2. Sample ink swatch, extract live ink, and accumulate frames during Print burst window.
         let frameInkMs = 0;
         for (const marker of grab.markers) {
+          if (isProgrammableCardId(marker.id)) continue;
           const Hinv = hInvMap.get(marker.id);
           if (!Hinv || !isSwatchOccludedByHand(handCam, Hinv, handRes.hands)) {
             const rawInk = sampleInkFromCanvas(rawCtx, grab.width, grab.height, cam, marker.H, CARD_INK_SWATCH);
@@ -1262,8 +1307,19 @@ async function loop(): Promise<void> {
           }
         }
 
-        // 3. Fire triggered events (Scan, Stamp, Scale, Render, Versions/Delete).
+        // 3. Fire triggered events (Programmable Card A/E, plus normal Scan, Stamp, Scale, Render, Versions/Delete).
         for (const ev of events) {
+          if (isProgrammableCardId(ev.markerId)) {
+            if (ev.button === "scan") {
+              const nowPlaying = vinylPlayer.togglePlay();
+              appendEventLog(ev, nowPlaying ? "LOFI PLAY" : "LOFI PAUSE");
+            } else if (ev.button === "delete") {
+              const clearedCount = printedInstances.length;
+              clearAllPrints();
+              appendEventLog(ev, clearedCount > 0 ? `CLEAR ALL (${clearedCount})` : "CLEAR ALL");
+            }
+            continue;
+          }
           if (ev.button === "scan") {
             const marker = markerById.get(ev.markerId);
             if (marker && !captureSession && !scaleSession && !voiceRenderSession && !versionSession) {
@@ -2130,6 +2186,125 @@ function drawTopDownCircle(view: DeskPlaneView, markerH: ArrayLike<number>, cx: 
   return started;
 }
 
+function drawProgrammableCardUiTopDown(
+  marker: Marker,
+  view: DeskPlaneView,
+  hoverMap: Map<string, HoverState>,
+  now: number,
+): void {
+  const c0 = cellToScreen(view, marker.H, 0, 0);
+  const c1 = cellToScreen(view, marker.H, 24, 0);
+  const c2 = cellToScreen(view, marker.H, 24, 32);
+  const c3 = cellToScreen(view, marker.H, 0, 32);
+  if (c0 && c1 && c2 && c3) {
+    drawTopDownQuad([c0, c1, c2, c3]);
+    ctx.strokeStyle = vinylPlayer.playing ? "rgba(74, 222, 128, 0.8)" : "rgba(148, 163, 184, 0.72)";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    const tx = Math.min(c0[0], c1[0], c2[0], c3[0]);
+    const ty = Math.min(c0[1], c1[1], c2[1], c3[1]) - 18;
+    const statusTag = vinylPlayer.playing ? "♪ LOFI" : "MENU";
+    const text = `#${marker.id} ${statusTag}`;
+    ctx.font = "bold 12px ui-monospace, monospace";
+    const tw = Math.ceil(ctx.measureText(text).width) + 12;
+    ctx.fillStyle = vinylPlayer.playing ? "rgba(16, 128, 96, 0.92)" : "rgba(15, 23, 42, 0.84)";
+    ctx.fillRect(tx, ty, tw, 16);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(text, tx + 6, ty + 12);
+  }
+
+  for (const btn of CARD_BUTTONS) {
+    const p0 = cellToScreen(view, marker.H, btn.x, btn.y);
+    const p1 = cellToScreen(view, marker.H, btn.x + btn.w, btn.y);
+    const p2 = cellToScreen(view, marker.H, btn.x + btn.w, btn.y + btn.h);
+    const p3 = cellToScreen(view, marker.H, btn.x, btn.y + btn.h);
+    if (!p0 || !p1 || !p2 || !p3) continue;
+
+    const isBtnA = btn.id === "scan";
+    const isBtnE = btn.id === "delete";
+    const st = hoverMap.get(`${marker.id}:${btn.id}`);
+    const center = cellToScreen(view, marker.H, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+
+    drawTopDownQuad([p0, p1, p2, p3]);
+    if (st) {
+      const justFired = st.triggered && now - st.triggeredAtMs < 450;
+      const activeCol = isBtnE ? "#ef4444" : "#4ade80";
+      ctx.fillStyle = st.triggered
+        ? justFired
+          ? isBtnE
+            ? "rgba(239, 68, 68, 0.52)"
+            : "rgba(74, 222, 128, 0.50)"
+          : isBtnE
+            ? "rgba(239, 68, 68, 0.28)"
+            : "rgba(74, 222, 128, 0.26)"
+        : isBtnE
+          ? "rgba(239, 68, 68, 0.26)"
+          : "rgba(0, 190, 255, 0.24)";
+      ctx.fill();
+      ctx.strokeStyle = st.triggered ? activeCol : isBtnE ? "#f87171" : "#00e5ff";
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    } else if (isBtnA) {
+      ctx.fillStyle = vinylPlayer.playing ? "rgba(74, 222, 128, 0.14)" : "rgba(0, 180, 255, 0.08)";
+      ctx.fill();
+      ctx.strokeStyle = vinylPlayer.playing ? "rgba(74, 222, 128, 0.72)" : "rgba(0, 180, 255, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (isBtnE) {
+      ctx.fillStyle = "rgba(239, 68, 68, 0.07)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    if (center && st && (isBtnA || isBtnE)) {
+      const [cx, cy] = center;
+      const ringColor = isBtnE ? (st.triggered ? "#ef4444" : "#f87171") : st.triggered ? "#4ade80" : "#00e5ff";
+      const r = 18;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.5)";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.progress);
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      let label: string;
+      if (isBtnE) {
+        if (st.triggered) {
+          label = "CLEARED ✓";
+        } else {
+          const remSec = Math.max(0, (st.dwellMs - st.elapsedMs) / 1000).toFixed(1);
+          label = `CLEAR ALL ${remSec}s`;
+        }
+      } else {
+        label = st.triggered
+          ? vinylPlayer.playing
+            ? "LOFI PLAY ✓"
+            : "LOFI PAUSE ✓"
+          : `${vinylPlayer.playing ? "PAUSE" : "PLAY"} ${Math.round(st.progress * 100)}%`;
+      }
+
+      ctx.font = "bold 11px ui-monospace, monospace";
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
+      ctx.fillRect(cx - tw / 2 - 5, cy - r - 18, tw + 10, 15);
+      ctx.fillStyle = ringColor;
+      ctx.fillText(label, cx - tw / 2, cy - r - 7);
+    }
+  }
+}
+
 function drawCardUiTopDown(
   marker: Marker,
   view: DeskPlaneView,
@@ -2137,6 +2312,10 @@ function drawCardUiTopDown(
   ink: CardInkState | undefined,
   now: number,
 ): void {
+  if (isProgrammableCardId(marker.id)) {
+    drawProgrammableCardUiTopDown(marker, view, hoverMap, now);
+    return;
+  }
   // Subtle marker outer perimeter in top-down space
   const c0 = cellToScreen(view, marker.H, 0, 0);
   const c1 = cellToScreen(view, marker.H, 24, 0);
@@ -3026,6 +3205,7 @@ function drawTopDownOverlay(
 
   // 2. Live ink or active/previewed layer content moving in realtime with each detected card (respecting z-order & card scale)
   for (const marker of sortedMarkers) {
+    if (isProgrammableCardId(marker.id)) continue;
     if (captureSession?.markerId === marker.id) continue;
     const cardScale = getCardScale(marker.id);
     const captured = getDisplayedCardContent(marker.id);
@@ -3083,6 +3263,21 @@ function drawTopDownOverlay(
   if (versionSession) {
     drawVersionRadialOverlay(versionSession, view);
   }
+
+  // 5. Programmable Card (IDs 32–36) 20 RPM vinyl player: renders in the card's drawable area when present,
+  //    or smoothly animates to the top-right corner dock while playing when the card leaves the screen.
+  let vinylPose: VinylCardPose | null = null;
+  for (let i = sortedMarkers.length - 1; i >= 0; i--) {
+    const m = sortedMarkers[i];
+    if (!isProgrammableCardId(m.id)) continue;
+    const pose = cardCanvasDeskTransform(view, m.H);
+    if (!pose) continue;
+    const [sx, sy] = deskMmToScreen(view, pose.x, pose.y);
+    const radius = Math.min(pose.widthMm, pose.heightMm) * view.pxPerMm * 0.44;
+    vinylPose = { x: sx, y: sy, radius, rotation: pose.rotation };
+    break;
+  }
+  vinylPlayer.updateAndDraw(ctx, view.canvasW, view.canvasH, vinylPose, now);
 
   drawHandsTopDown(handRes.hands, cam, view);
 }

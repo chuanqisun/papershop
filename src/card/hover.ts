@@ -13,6 +13,8 @@ export type ButtonHoverSample = {
   markerId: number;
   button: CardButtonId;
   hand: Handedness;
+  /** Optional per-button dwell override (ms), e.g. 3000 ms for destructive actions. */
+  dwellMs?: number;
 };
 
 export type CardButtonEvent = {
@@ -27,6 +29,8 @@ export type HoverState = {
   button: CardButtonId;
   hand: Handedness;
   elapsedMs: number;
+  /** Required dwell duration (ms) for this hover target. */
+  dwellMs: number;
   /** Normalized dwell progress in [0, 1]. */
   progress: number;
   /** True once the > dwellMs event has fired for the current hover. */
@@ -46,6 +50,7 @@ type Entry = {
   markerId: number;
   button: CardButtonId;
   hand: Handedness;
+  dwellMs: number;
   startedAtMs: number;
   lastSeenMs: number;
   triggered: boolean;
@@ -80,12 +85,14 @@ export class ButtonHoverController {
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
 
+      const requiredDwellMs = s.dwellMs ?? this.dwellMs;
       let entry = this.entries.get(key);
       if (!entry) {
         entry = {
           markerId: s.markerId,
           button: s.button,
           hand: s.hand,
+          dwellMs: requiredDwellMs,
           startedAtMs: nowMs,
           lastSeenMs: nowMs,
           triggered: false,
@@ -95,10 +102,11 @@ export class ButtonHoverController {
       } else {
         entry.lastSeenMs = nowMs;
         entry.hand = s.hand;
+        entry.dwellMs = requiredDwellMs;
       }
 
       const elapsed = nowMs - entry.startedAtMs;
-      if (!entry.triggered && elapsed > this.dwellMs) {
+      if (!entry.triggered && elapsed > entry.dwellMs) {
         entry.triggered = true;
         entry.triggeredAtMs = nowMs;
         events.push({
@@ -123,7 +131,8 @@ export class ButtonHoverController {
         button: entry.button,
         hand: entry.hand,
         elapsedMs,
-        progress: this.dwellMs > 0 ? Math.min(1, elapsedMs / this.dwellMs) : 1,
+        dwellMs: entry.dwellMs,
+        progress: entry.dwellMs > 0 ? Math.min(1, elapsedMs / entry.dwellMs) : 1,
         triggered: entry.triggered,
         triggeredAtMs: entry.triggeredAtMs,
       });

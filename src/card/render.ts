@@ -67,10 +67,6 @@ const SUPPORTED_ASPECTS: ReadonlyArray<{ label: string; ratio: number }> = [
   { label: "16:9", ratio: 16 / 9 },
 ];
 
-export function getDevGeminiKey(): string {
-  return typeof __DEV_GEMINI_API_KEY__ === "string" ? __DEV_GEMINI_API_KEY__.trim() : "";
-}
-
 export function loadSavedGeminiKey(): string {
   try {
     return localStorage.getItem(GEMINI_KEY_STORAGE)?.trim() ?? "";
