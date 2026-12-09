@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
@@ -28,17 +29,49 @@ function wasmPlugin(): Plugin {
   };
 }
 
+/** Copies standalone interactive docs/*.html and presentation/ (excluding raw .mp4 sources) into dist/ for GitHub Pages. */
+function staticPagesPlugin(): Plugin {
+  const root = import.meta.dirname;
+  return {
+    name: "static-pages",
+    apply: "build",
+    closeBundle() {
+      const distDir = resolve(root, "dist");
+
+      // 1. Standalone interactive HTML experiments from docs/
+      const docsSrc = resolve(root, "docs");
+      const docsDst = resolve(distDir, "docs");
+      mkdirSync(docsDst, { recursive: true });
+      for (const file of readdirSync(docsSrc)) {
+        if (file.endsWith(".html")) {
+          cpSync(resolve(docsSrc, file), resolve(docsDst, file));
+        }
+      }
+
+      // 2. Presentation deck + optimized WebP/GIF assets (exclude raw .mp4 sources)
+      const presSrc = resolve(root, "presentation");
+      const presDst = resolve(distDir, "presentation");
+      mkdirSync(presDst, { recursive: true });
+      cpSync(resolve(presSrc, "index.html"), resolve(presDst, "index.html"));
+      cpSync(resolve(presSrc, "assets"), resolve(presDst, "assets"), {
+        recursive: true,
+        filter: (src) => !src.endsWith(".mp4"),
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  base: "/schema/",
-  plugins: [wasmPlugin()],
+  base: "/papershop/",
+  plugins: [wasmPlugin(), staticPagesPlugin()],
   build: {
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, "index.html"),
+        template: resolve(import.meta.dirname, "template.html"),
         printer: resolve(import.meta.dirname, "printer.html"),
         cv: resolve(import.meta.dirname, "cv.html"),
         lucida: resolve(import.meta.dirname, "lucida.html"),
-        "card-printer": resolve(import.meta.dirname, "docs/08-card-exp.html"),
       },
     },
   },

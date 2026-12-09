@@ -2,7 +2,7 @@
  * GRID paper card layout geometry (in 24x32 marker grid cell units) and
  * distortion-aware homography helpers for mapping between camera pixels and card buttons.
  *
- * Exact 1:1 coordinate match with docs/08-card-exp.html:
+ * Exact 1:1 coordinate match with template.html:
  *   SAFE area: x in [3.5, 20.5], y in [3.5, 28.5] (17 x 25 cells inside 1.5c inner quiet zone)
  *   Top-left ink swatch: tangent to SAFE_X & SAFE_Y (cx=4.34, cy=4.34, r=0.78)
  *   Bottom tray buttons (5x): equal gapless 3.75 x 3.75c (14.1 x 14.1 mm) square targets centered
@@ -13,7 +13,7 @@
 import { HAND_LANDMARK, type HandDetection, type HandFrameResult } from "../cv/hand.ts";
 import type { ResolvedCamera } from "../cv/tracker.ts";
 
-/** Canonical 4-up US Letter card cell pitch (mm/cell), exact match with docs/08-card-exp.html. */
+/** Canonical 4-up US Letter card cell pitch (mm/cell), exact match with template.html. */
 export const CARD_CELL_MM = 203.2 / 54; // 3.76296296 mm
 const BTN_SW = 0.12;
 const SWATCH_R = 0.78;
@@ -38,7 +38,7 @@ export const CARD_BUTTON_RADIUS_CELLS = CARD_GRID.BUTTON_SIZE * 0.5;
 /** Expanded hold-retention radius (4x button radius = 7.50 cells) used to prevent accidental exits in hold modes. */
 export const CARD_HOLD_EXIT_RADIUS_CELLS = CARD_BUTTON_RADIUS_CELLS * 4;
 
-/** Marker ID range reserved for Programmable Global Menu cards (buttons A–E, see docs/08-card-exp.html). */
+/** Marker ID range reserved for Programmable Global Menu cards (buttons A–E, see template.html). */
 export const PROGRAMMABLE_CARD_MIN_ID = 32;
 export const PROGRAMMABLE_CARD_MAX_ID = 36;
 /** Hard-coded hold duration (ms) for Programmable E (Clear All) to prevent accidental triggers. */
@@ -78,7 +78,7 @@ const TOP_BAR_BOT = SY + 2 * SWATCH_R + BTN_SW; // 5.18
 const BTN_TRAY_X0 = SX - BTN_PAD;               // 2.625 (0.625c clear of left marker edge)
 const BOT_TRAY_TOP = SY2 - ICON_VIS - BTN_PAD;  // 25.625 (bottom = 29.375, 0.625c clear of bottom marker)
 
-// True drawable area gaps (matching docs/08-card-exp.html): flush L/R, 2 mm top gap, 6 mm bottom gap to top of buttons
+// True drawable area gaps (matching template.html): flush L/R, 2 mm top gap, 6 mm bottom gap to top of buttons
 const GAP_TOP_CELLS = 2.0 / CARD_CELL_MM;    // 0.5315c (2.0 mm)
 const GAP_BOTTOM_CELLS = 6.0 / CARD_CELL_MM; // 1.5945c (6.0 mm)
 
