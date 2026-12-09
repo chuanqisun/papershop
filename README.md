@@ -231,6 +231,19 @@ papershop/
 
 ---
 
+## Citation
+
+If you use or reference Papershop in your work, please cite it using the GitHub *"Cite this repository"* button ([`CITATION.cff`](CITATION.cff)) or the BibTeX entry below:
+
+```bibtex
+@software{sun2026papershop,
+  author  = {Sun, Chuanqi and Cui, Avril},
+  title   = {Papershop: A Paper-Based Programmable Drawing Medium},
+  year    = {2026},
+  url     = {https://github.com/chuanqisun/papershop}
+}
+```
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

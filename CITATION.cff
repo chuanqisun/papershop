@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+type: software
+message: "If you use or reference Papershop in your work, please cite it as below."
+title: "Papershop: A Paper-Based Programmable Drawing Medium"
+authors:
+  - family-names: Sun
+    given-names: Chuanqi
+  - family-names: Cui
+    given-names: Avril
+date-released: "2026-12-08"
+url: "https://chuanqisun.github.io/papershop/"
+repository-code: "https://github.com/chuanqisun/papershop"
+license: MIT
+keywords:
+  - computer-vision
+  - fiducial-markers
+  - tangible-interfaces
+  - creative-tools
+  - camera-lucida
+  - webassembly
