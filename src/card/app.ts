@@ -186,9 +186,9 @@ const toggleBtn = $<HTMLButtonElement>("toggle");
 const clearPrintsBtn = $<HTMLButtonElement>("clearPrints");
 const clearLogBtn = $<HTMLButtonElement>("clearLog");
 const errorEl = $("error");
-const statsEl = $("stats");
 const stageTitleEl = $("stageTitle");
 const planeStatusEl = $("planeStatus");
+const toggleMaximizeBtn = $<HTMLButtonElement>("toggleMaximize");
 const printsEl = $("prints");
 const cardsEl = $("cards");
 const eventsEl = $("events");
@@ -433,6 +433,35 @@ function exitTraceMode(action: TraceActionId, nowMs: number): void {
 }
 
 const stageStackEl = overlayCanvas.parentElement as HTMLElement;
+
+function syncStageAspect(w: number, h: number): void {
+  if (w > 0 && h > 0) {
+    stageStackEl.style.setProperty("--stage-aspect", String(w / h));
+  }
+}
+
+function setStageMaximized(maximized: boolean): void {
+  document.body.classList.toggle("stage-maximized", maximized);
+  toggleMaximizeBtn.setAttribute("aria-pressed", String(maximized));
+  toggleMaximizeBtn.setAttribute("aria-label", maximized ? "Restore menus" : "Maximize view");
+  toggleMaximizeBtn.title = maximized ? "Restore menus (Esc)" : "Maximize view (hide menus)";
+  if (!running && lastDeskView) drawStaticOverlay(lastDeskView);
+}
+
+toggleMaximizeBtn.addEventListener("click", () => {
+  setStageMaximized(!document.body.classList.contains("stage-maximized"));
+});
+
+window.addEventListener("keydown", (e) => {
+  if (
+    e.key === "Escape" &&
+    document.body.classList.contains("stage-maximized") &&
+    !traceSession &&
+    !calibrationCtrl.isActive
+  ) {
+    setStageMaximized(false);
+  }
+});
 
 function pointerToOverlayCanvas(e: PointerEvent): [number, number] {
   const rect = overlayCanvas.getBoundingClientRect();
@@ -1045,7 +1074,7 @@ for (const el of [idsIn, dwellIn]) el.addEventListener("change", applyOptions);
 async function start(): Promise<void> {
   errorEl.textContent = "";
   toggleBtn.disabled = true;
-  statsEl.textContent = "loading marker tracker & MediaPipe Hand Landmarker...";
+  planeStatusEl.textContent = "loading marker tracker & MediaPipe Hand Landmarker...";
   try {
     const [loadedTracker, loadedHands] = await Promise.all([
       tracker ?? loadTracker(),
@@ -1120,6 +1149,7 @@ function stop(): void {
   renderAbortControllers.clear();
   for (const acc of printBursts.values()) acc.reset();
   if (lastDeskView) drawStaticOverlay(lastDeskView);
+  planeStatusEl.textContent = "idle";
   toggleBtn.textContent = "Start";
 }
 
@@ -1238,6 +1268,7 @@ async function loop(): Promise<void> {
       const grab = await grabber.grab();
       if (grab) {
         const now = performance.now();
+        syncStageAspect(grab.width, grab.height);
         if (calibrationCtrl.isActive) {
           if (bgCanvas.width !== grab.width || bgCanvas.height !== grab.height) {
             bgCanvas.width = grab.width;
@@ -1271,9 +1302,9 @@ async function loop(): Promise<void> {
           }
           if (now - lastStats >= 100) {
             lastStats = now;
-            statsEl.textContent =
-              `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
-              `marker ${win.markerAvg.toFixed(1)} ms | saddles ${rawSaddles.length >>> 1} | CALIBRATION MODE`;
+            planeStatusEl.textContent =
+              `${grab.width}×${grab.height} (${grab.mode}) · ${win.fps.toFixed(1)} fps · ` +
+              `marker ${win.markerAvg.toFixed(1)} ms · saddles ${rawSaddles.length >>> 1}`;
           }
         } else {
         const cam = resolveCamera(activeCameraIntrinsics, grab.width, grab.height);
@@ -2405,7 +2436,7 @@ async function loop(): Promise<void> {
                 return `LAYERS (card #${versionSession.markerId}) · v${entry.index}/${h.versions.length - 1} ${entry.label} (${stateTxt})`;
               })()
             : null;
-          planeStatusEl.textContent = captureSession
+          const activeActionStatus = captureSession
             ? `SCAN ACTIVE (card #${captureSession.markerId}) · perspective locked`
             : scaleSession
               ? `SCALE ACTIVE (card #${scaleSession.markerId}) · ${scaleSession.currentScale.toFixed(2)}×${scaleSession.hadOtherFinger ? "" : " · hold alone 1s to reset"}`
@@ -2421,16 +2452,17 @@ async function loop(): Promise<void> {
                     ? `SEGMENTING (card #${[...segmentingCardIds].join(", #")}) via Fal.ai SAM 3.1…`
                     : renderingCardIds.size > 0
                       ? `RENDERING PIXEL ART (card #${[...renderingCardIds].join(", #")}) via Gemini 3.1 Flash Lite Image…`
-                    : view.locked
-                      ? `plane locked · z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
-                      : "waiting for card pose (180° flat fallback)...";
+                      : null;
           const calibTag = activeSavedCalibration
             ? `calib ${activeSavedCalibration.rmsError.toFixed(2)}px (${activeSavedCalibration.hfovDeg.toFixed(0)}°)`
-            : "uncalibrated (pinhole)";
-          statsEl.textContent =
-            `${grab.width}×${grab.height} (${grab.mode}) | ${win.fps.toFixed(1)} fps | ` +
-            `marker ${win.markerAvg.toFixed(1)} ms | hand ${win.handAvg.toFixed(1)} ms (${handTracker.delegate}) | ` +
-            `ink ${win.inkAvg.toFixed(1)} ms | cards ${grab.markers.length} | prints ${printedInstances.length} | hands ${handRes.hands.length} | ${calibTag}`;
+            : "uncalibrated";
+          const planeTag = view.locked
+            ? `z=${Math.round(view.distanceMm)} mm · ${view.pxPerMm.toFixed(2)} px/mm`
+            : "waiting for card pose";
+          planeStatusEl.textContent = activeActionStatus
+            ? `${activeActionStatus} · ${win.fps.toFixed(1)} fps`
+            : `${planeTag} · ${grab.width}×${grab.height} · ${win.fps.toFixed(1)} fps · ` +
+              `m ${win.markerAvg.toFixed(1)}ms / h ${win.handAvg.toFixed(1)}ms (${handTracker.delegate}) · ${calibTag}`;
         }
         }
         }
