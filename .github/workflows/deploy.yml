@@ -1,10 +1,8 @@
-name: Deploy static content to Pages
+name: Deploy Papershop to GitHub Pages
 
 on:
   push:
     branches: ["master"]
-
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
 permissions:
@@ -12,16 +10,13 @@ permissions:
   pages: write
   id-token: write
 
-# Allow one concurrent deployment
+# Allow one concurrent deployment without cancelling an in-progress run
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
+
 jobs:
-  # Single deploy job since we're just deploying
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,18 +25,35 @@ jobs:
           fetch-depth: 1
           fetch-tags: false
           lfs: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
       - name: Setup Pages
         uses: actions/configure-pages@v6
         with:
           enablement: true
-      - name: npm install, build, and test
+
+      - name: Install and build
         run: |
-          npm install
+          npm ci
           npm run build
-      - name: Upload artifact
+
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: "dist"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
