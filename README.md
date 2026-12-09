@@ -1,14 +1,14 @@
-# PaperShop
+# Papershop
 
 **A paper-based programmable drawing medium.**  
 Real-time computer vision, printed fiducial cards, and generative rendering—running locally in the browser on an ordinary desk.
 
 <p align="center">
-  <a href="https://chuanqisun.github.io/papershop/"><strong>Launch PaperShop</strong></a> &nbsp;·&nbsp;
+  <a href="https://chuanqisun.github.io/papershop/"><strong>Launch Papershop</strong></a> &nbsp;·&nbsp;
   <a href="https://chuanqisun.github.io/papershop/template.html">Print template</a> &nbsp;·&nbsp;
   <a href="https://chuanqisun.github.io/papershop/presentation/">Presentation</a>
   <br />
-  PaperShop Demo (<a href="https://www.instagram.com/p/Dgrg4GTv9-l/">Instagram</a> · <a href="https://www.youtube.com/watch?v=Ywe-upvalL4">YouTube</a>) &nbsp;·&nbsp;
+  Papershop Demo (<a href="https://www.instagram.com/p/Dgrg4GTv9-l/">Instagram</a> · <a href="https://www.youtube.com/watch?v=Ywe-upvalL4">YouTube</a>) &nbsp;·&nbsp;
   Lucida Desk Demo (<a href="https://www.instagram.com/p/DgjkkrDOgO6/">Instagram</a> · <a href="https://www.youtube.com/watch?v=30h9iPntX54">YouTube</a>)
 </p>
 
@@ -57,7 +57,7 @@ Real-time computer vision, printed fiducial cards, and generative rendering—ru
 
 ## Getting Started
 
-PaperShop turns ordinary printed sheets, a pen, and an overhead webcam into a live spatial art sandbox—no projector, no tablet, no stylus. You can run directly from the hosted site at **[chuanqisun.github.io/papershop](https://chuanqisun.github.io/papershop/)** (all tracking runs 100% client-side in WebAssembly).
+Papershop turns ordinary printed sheets, a pen, and an overhead webcam into a live spatial art sandbox—no projector, no tablet, no stylus. You can run directly from the hosted site at **[chuanqisun.github.io/papershop](https://chuanqisun.github.io/papershop/)** (all tracking runs 100% client-side in WebAssembly).
 
 ### What You Need
 
@@ -68,7 +68,7 @@ PaperShop turns ordinary printed sheets, a pen, and an overhead webcam into a li
 
 ### 1. Print Template & Cut Cards
 
-Open the **[Template](https://chuanqisun.github.io/papershop/template.html)** to **[Print template](https://chuanqisun.github.io/papershop/template.html)** (also accessible anytime via the **Print template** button in the PaperShop toolbar):
+Open the **[Template](https://chuanqisun.github.io/papershop/template.html)** to **[Print template](https://chuanqisun.github.io/papershop/template.html)** (also accessible anytime via the **Print template** button in the Papershop toolbar):
 
 1. Pick an ID range (e.g. `1–4` for standard drawing cards, or switch to **Programmable A–E** for custom softkey cards).
 2. Print on **US Letter (8.5 × 11 in)** at **100% actual scale**—disable *"Fit to page"* or printer scaling so the `3.76 mm` fiducial cells stay physically exact.
@@ -92,7 +92,7 @@ Marker tracking, desk rectification, ink extraction, and stamping work with zero
 
 Accurate camera intrinsics (`fx, fy, cx, cy` and Brown–Conrady lens distortion) keep the desk plane flat and prevent millimeter drift as cards tilt or slide toward frame corners.
 
-- **Guided In-Browser Calibration (Recommended):** Click **Calibrate** in the toolbar. Hold a single printed card through the 3×3 coverage grid and tilted guide poses until the stability lock captures views; PaperShop runs a two-stage Zhang + Levenberg–Marquardt solve directly in the browser (`src/card/calibrate.ts`) and saves the profile per webcam in `localStorage`.
+- **Guided In-Browser Calibration (Recommended):** Click **Calibrate** in the toolbar. Hold a single printed card through the 3×3 coverage grid and tilted guide poses until the stability lock captures views; Papershop runs a two-stage Zhang + Levenberg–Marquardt solve directly in the browser (`src/card/calibrate.ts`) and saves the profile per webcam in `localStorage`.
 - **Offline Chessboard Calibration:** When developing locally, capture chessboard stills and run `npm run calibrate` (`scripts/cv-calibrate.ts`) to bake default intrinsics into [`src/cv/intrinsics.json`](src/cv/intrinsics.json).
 
 ### 4. Lock the Desk & Draw
@@ -106,7 +106,7 @@ Accurate camera intrinsics (`fx, fy, cx, cy` and Brown–Conrady lens distortion
 
 ## Design Notes
 
-*Distilled from the [PaperShop Presentation](https://chuanqisun.github.io/papershop/presentation/).*
+*Distilled from the [Papershop Presentation](https://chuanqisun.github.io/papershop/presentation/).*
 
 ### Can We Build an Art Tool Under the Principles of Programming Languages?
 
@@ -118,7 +118,7 @@ Anthropologist Tim Ingold's [*The Textility of Making*](https://chuanqisun.githu
 
 ### Form Factor: Card + Canvas
 
-Rather than mirroring desktop menus on paper, PaperShop treats physical and digital actions as one shared task vocabulary:
+Rather than mirroring desktop menus on paper, Papershop treats physical and digital actions as one shared task vocabulary:
 
 | Task | Mode | What It Does |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ Rather than mirroring desktop menus on paper, PaperShop treats physical and digi
 
 ### Design & Engineering Process
 
-PaperShop was built through a series of small, focused prototypes and first-principles studies preserved in [`docs/`](docs/):
+Papershop was built through a series of small, focused prototypes and first-principles studies preserved in [`docs/`](docs/):
 
 - **Fiducial Marker Architecture:** First-principles mathematical derivation of the occlusion-robust perimeter marker in [`docs/01-first-principles.md`](docs/01-first-principles.md), an interactive [2-Track Marker Paper Reference](https://chuanqisun.github.io/papershop/docs/02-reference-app.html), and next-generation coding/quiet-zone refinements in [`docs/03-marker-improvments.md`](docs/03-marker-improvments.md).
 - **Drawing & Expressive Brush Studies:** Specifying pattern-swatch brushes in [`docs/04-brush.md`](docs/04-brush.md), paired with live browser sandboxes—[Pattern Brush Lab](https://chuanqisun.github.io/papershop/docs/05-brush-exp.html), [Shade Studies](https://chuanqisun.github.io/papershop/docs/06-shade-exp.html), and the early [Paper & CV Widget Lab](https://chuanqisun.github.io/papershop/docs/07-widget-exp.html).
@@ -151,7 +151,7 @@ PaperShop was built through a series of small, focused prototypes and first-prin
 
 ### Looking Ahead
 
-As real-time generative models achieve continuous scene physics—like adaptive lighting and shadows—PaperShop points toward **realtime symbolic → semantic manipulation**: sketching one bird plus a trajectory curve to spawn a flock (*Part → Whole*), hatching a tiny square to load a live procedural brush (*Style Swatch*), or combining abstract symbols like rain + seed to blossom a flower directly on paper.
+As real-time generative models achieve continuous scene physics—like adaptive lighting and shadows—Papershop points toward **realtime symbolic → semantic manipulation**: sketching one bird plus a trajectory curve to spawn a flock (*Part → Whole*), hatching a tiny square to load a live procedural brush (*Style Swatch*), or combining abstract symbols like rain + seed to blossom a flower directly on paper.
 
 ---
 
@@ -163,7 +163,7 @@ Built as a Vite + TypeScript multi-page application configured in [`vite.config.
 
 | Live URL | Purpose | Source |
 | --- | --- | --- |
-| [chuanqisun.github.io/papershop/](https://chuanqisun.github.io/papershop/) | **PaperShop Sandbox** — multi-card desk, ink extraction, hand gestures, voice/AI render, calibration HUD | [`index.html`](index.html) → [`src/card/app.ts`](src/card/app.ts) |
+| [chuanqisun.github.io/papershop/](https://chuanqisun.github.io/papershop/) | **Papershop Sandbox** — multi-card desk, ink extraction, hand gestures, voice/AI render, calibration HUD | [`index.html`](index.html) → [`src/card/app.ts`](src/card/app.ts) |
 | […/template.html](https://chuanqisun.github.io/papershop/template.html) | **Template** — print-ready `v4` & programmable `A–E` cards with quiet-zone overlays | [`template.html`](template.html) |
 | […/lucida.html](https://chuanqisun.github.io/papershop/lucida.html) | **Lucida Desk** — single-sheet perspective-rectified camera-lucida overlay (WebGL2) | [`lucida.html`](lucida.html) → [`src/lucida/app.ts`](src/lucida/app.ts) |
 | […/printer.html](https://chuanqisun.github.io/papershop/printer.html) | **Marker Sheet Printer** — US Letter full (1-up), half (2-up), or quad (4-up) marker sheets | [`printer.html`](printer.html) → [`src/printer.ts`](src/printer.ts) |
@@ -214,7 +214,7 @@ npx tsx scripts/cv-test.ts   # Run offline CV tracker benchmarks
 
 ```text
 papershop/
-├── index.html             # PaperShop Paper Card Sandbox (main app)
+├── index.html             # Papershop Paper Card Sandbox (main app)
 ├── template.html          # 4-Up US Letter Card Template (v4 + programmable A–E)
 ├── lucida.html            # Standalone Camera Lucida overlay
 ├── printer.html           # Full / half / quad fiducial sheet printer
