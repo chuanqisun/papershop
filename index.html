@@ -26,6 +26,14 @@
         align-items: center;
         margin-bottom: 8px;
       }
+      .toolbar-link {
+        color: #222;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .toolbar-link:hover {
+        color: #000;
+      }
       input[type="number"] {
         width: 72px;
       }
@@ -1102,6 +1110,7 @@
       <button id="resetPlane" type="button">Reset plane</button>
       <button id="openCardPrinter" type="button" title="Print template" onclick="window.open('./template.html', '_blank', 'noopener')">Print template</button>
       <button id="toggle">Start</button>
+      <a class="toolbar-link" href="https://github.com/chuanqisun/papershop" target="_blank" rel="noopener noreferrer">GitHub</a>
       <span id="error"></span>
     </div>
     <div id="main">

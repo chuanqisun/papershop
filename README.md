@@ -4,14 +4,6 @@
 Real-time computer vision, printed fiducial cards, and generative rendering—running locally in the browser on an ordinary desk.
 
 <p align="center">
-  <img
-    src="presentation/assets/highlights/papershop-06-scale-stamp-compose.gif"
-    alt="PaperShop — resizing, stamping, duplicating, and layering live pixel art across physical paper cards on a desk"
-    width="520"
-  />
-</p>
-
-<p align="center">
   <a href="https://chuanqisun.github.io/papershop/"><strong>Launch PaperShop</strong></a> &nbsp;·&nbsp;
   <a href="https://chuanqisun.github.io/papershop/template.html">Print template</a> &nbsp;·&nbsp;
   <a href="https://chuanqisun.github.io/papershop/presentation/">Presentation</a>
@@ -19,6 +11,47 @@ Real-time computer vision, printed fiducial cards, and generative rendering—ru
   PaperShop Demo (<a href="https://www.instagram.com/p/Dgrg4GTv9-l/">Instagram</a> · <a href="https://www.youtube.com/watch?v=Ywe-upvalL4">YouTube</a>) &nbsp;·&nbsp;
   Lucida Desk Demo (<a href="https://www.instagram.com/p/DgjkkrDOgO6/">Instagram</a> · <a href="https://www.youtube.com/watch?v=30h9iPntX54">YouTube</a>)
 </p>
+
+### Highlights
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/papershop-01-multi-card-sandbox.gif" alt="Four live tracked pixel-art cards arranged on the desk" width="100%" /><br />
+      <sub><strong>Multi-Card Sandbox</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/papershop-02-lofi-card.gif" alt="Programmable lo-fi vinyl card spinning on paper" width="100%" /><br />
+      <sub><strong>Programmable Lo-Fi Card</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/papershop-03-draw-to-render.gif" alt="Drawing a train on paper and rendering into pixel art" width="100%" /><br />
+      <sub><strong>Draw → Render</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/papershop-04-trace-to-render.gif" alt="Tracing a castle reference onto paper and rendering" width="100%" /><br />
+      <sub><strong>Trace → Render</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/papershop-05-ink-swatch-fuji.gif" alt="Filling the ink swatch circle and sketching Mt. Fuji" width="100%" /><br />
+      <sub><strong>Ink Swatch + Sketch → Fuji</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/papershop-06-scale-stamp-compose.gif" alt="Scaling, stamping, duplicating, and layering cards on the canvas" width="100%" /><br />
+      <sub><strong>Scale, Stamp &amp; Compose</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/papershop-07-scan-final-scene.gif" alt="Scanning the multi-card canvas into one unified pixel art scene" width="100%" /><br />
+      <sub><strong>Scan &amp; Final Composition</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="presentation/assets/highlights/lucida-01-occlusion-tracking.gif" alt="Both hands covering four fiducial sheets while 3D tracking stays locked" width="100%" /><br />
+      <sub><strong>Occlusion-Proof Tracking</strong></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
